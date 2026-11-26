@@ -1,24 +1,43 @@
-# BIP39 in binary — PDF and site
+# BIP39 in binary — PDF and Hugo site
 
 Generates, from the official [BIP-0039 English wordlist](https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt):
 
 - `site/bip39_english.pdf` — all 2048 words on A4 pages, with each index in binary.
-- `site/` — a static site with the same content, ready for GitHub Pages.
+- `site/` — a static site built with [Hugo](https://gohugo.io/).
+
+## Requirements
+
+- Go
+- Hugo (tested with 0.170.1)
+
+## How it works
+
+`go run .` does three things:
+
+1. Downloads the word list.
+2. Writes `hugo/data/words.json` and generates the PDF at `hugo/static/bip39_english.pdf`.
+3. Runs Hugo, which builds the final site into `site/`.
 
 ## Project structure
 
-- `main.go` — downloads the word list and runs both generators.
+- `main.go` — downloads the list and runs the steps.
 - `pdf.go` — PDF layout and drawing.
-- `site.go` — static site generation.
-- `assets/` — HTML template and CSS embedded into the binary.
+- `site.go` — writes the Hugo data file and runs Hugo.
+- `hugo/` — Hugo project.
+  - `hugo/hugo.toml` — site configuration (`publishDir = "../site"`, relative URLs).
+  - `hugo/layouts/` — page templates.
+  - `hugo/assets/css/style.css` — styles, minified and fingerprinted by Hugo Pipes.
+  - `hugo/data/words.json` — generated data read by the templates.
+  - `hugo/static/bip39_english.pdf` — generated PDF copied to the site.
 
-## Running
+## Preview
+
+Build the data and the PDF first, then start Hugo's server:
 
 ```bash
 go run .
+hugo server --source hugo
 ```
-
-You need Go installed and internet access (the list is downloaded at runtime). The command creates the `site/` directory with the PDF, the HTML page, and the CSS. The PDF is written once, directly into `site/`, because that is the directory published by GitHub Pages.
 
 ## Representation rules
 
@@ -35,11 +54,10 @@ You need Go installed and internet access (the list is downloaded at runtime). T
 
 ## Site
 
-- `site/index.html`, `site/style.css`, and `site/bip39_english.pdf`.
-- 8 sections of 256 words. Each section has a heading with its range and its first and last word.
+- One single table for the whole list, with a frozen header that shows the value of each bit (2048, 1024, …, 1) rotated 90 degrees counter-clockwise.
 - No JavaScript and no external requests; the page is plain HTML and CSS.
-- Works from any subdirectory (paths are relative), so it serves both `user.github.io` and `user.github.io/repository/`.
-- No Node, Hugo, or front-end build step: the Go program writes the files itself.
+- Relative URLs, so it works under any subdirectory (`user.github.io` or `user.github.io/repository/`).
+- The CSS is processed by Hugo Pipes, which minifies it and adds a content hash.
 
 ## Publishing to GitHub Pages
 
@@ -48,13 +66,13 @@ You need Go installed and internet access (the list is downloaded at runtime). T
    ```bash
    git init -b main
    git add .
-   git commit -m "BIP39 list in binary (PDF and site)"
+   git commit -m "BIP39 list in binary (PDF and Hugo site)"
    git remote add origin git@github.com:YOUR-USER/bip39pdf.git
    git push -u origin main
    ```
 
 2. On GitHub, open **Settings → Pages** and choose **Source: GitHub Actions**.
 
-3. On every push to `main`, the workflow `.github/workflows/pages.yml` runs `go run .`, publishes the `site/` directory, and the site is available at `https://YOUR-USER.github.io/bip39pdf/`.
+3. On every push to `main`, the workflow `.github/workflows/pages.yml` installs Go and Hugo, runs `go run .`, publishes the `site/` directory, and the site is available at `https://YOUR-USER.github.io/bip39pdf/`.
 
-The `site/` directory is listed in `.gitignore` because it is generated at build time. If you prefer publishing straight from the repository, remove that line, run `go run .`, and configure Pages to serve the `/site` directory.
+The `site/` directory, the generated data file, and the generated PDF are listed in `.gitignore` because they are created at build time.

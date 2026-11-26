@@ -14,7 +14,7 @@ import (
 const (
 	listURL = "https://raw.githubusercontent.com/bitcoin/bips/refs/heads/master/bip-0039/english.txt"
 	pdfFile = "bip39_english.pdf"
-	siteDir = "site"
+	hugoDir = "hugo"
 
 	// Maximum width of the binary area in bits (supports up to 4096 rows).
 	maxBits = 12
@@ -35,25 +35,36 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := os.MkdirAll(siteDir, 0o755); err != nil {
-		fmt.Fprintln(os.Stderr, "error creating the site directory:", err)
-		os.Exit(1)
+	dataDir := filepath.Join(hugoDir, "data")
+	staticDir := filepath.Join(hugoDir, "static")
+	for _, dir := range []string{dataDir, staticDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			fmt.Fprintf(os.Stderr, "error creating %s: %v\n", dir, err)
+			os.Exit(1)
+		}
 	}
 
-	// The PDF lives inside site/ because that directory is what gets published,
-	// so it is written once and never copied.
-	pdfPath := filepath.Join(siteDir, pdfFile)
+	// The PDF is written once, into Hugo's static directory, so Hugo copies it
+	// to the published site.
+	pdfPath := filepath.Join(staticDir, pdfFile)
 	if err := generatePDF(words, pdfPath); err != nil {
 		fmt.Fprintln(os.Stderr, "error generating the PDF:", err)
 		os.Exit(1)
 	}
 	fmt.Printf("PDF generated: %s (%d rows)\n", pdfPath, len(words))
 
-	if err := generateSite(words, siteDir); err != nil {
-		fmt.Fprintln(os.Stderr, "error generating the site:", err)
+	dataPath := filepath.Join(dataDir, "words.json")
+	if err := writeSiteData(words, dataPath); err != nil {
+		fmt.Fprintln(os.Stderr, "error generating the site data:", err)
 		os.Exit(1)
 	}
-	fmt.Printf("Site generated: %s/index.html\n", siteDir)
+	fmt.Printf("Site data generated: %s\n", dataPath)
+
+	if err := buildSite(hugoDir); err != nil {
+		fmt.Fprintln(os.Stderr, "error building the site:", err)
+		os.Exit(1)
+	}
+	fmt.Println("Site generated: site/index.html")
 }
 
 // downloadList reads the word list; each line is a word and numbering starts at 0.

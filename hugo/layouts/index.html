@@ -1,0 +1,21 @@
+{{ define "main" }}
+  <table>
+    <thead>
+      <tr>
+        <th class="bin" scope="col">
+          <span class="sr">Bit values</span>
+          <span aria-hidden="true">{{ range hugo.Data.words.weights }}<span class="group">{{ range . }}<span class="bit-head"><span>{{ . }}</span></span>{{ end }}</span>{{ end }}</span>
+        </th>
+        <th class="word" scope="col">Word</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{ range hugo.Data.words.rows }}
+      <tr id="p{{ .number }}">
+        <td class="bin"><span class="sr">Binary {{ .binary }}</span><span aria-hidden="true">{{ range .groups }}<span class="group">{{ range . }}<span class="bit {{ if eq . "1" }}b1{{ else }}b0{{ end }}">{{ . }}</span>{{ end }}</span>{{ end }}</span></td>
+        <td class="word">{{ .word }}</td>
+      </tr>
+      {{ end }}
+    </tbody>
+  </table>
+{{ end }}

@@ -43,26 +43,9 @@ h1 {
 
 a { color: var(--accent); }
 
-/* Each section is centered and as wide as its table. */
-section {
-  width: fit-content;
-  margin: 0 auto 2rem;
-  scroll-margin-top: 0.5rem;
-}
-
-h2 {
-  margin: 0 0 0.4rem;
-  padding: 0.4rem 0;
-  font-family: var(--font-title);
-  font-size: 0.9rem;
-  font-weight: 600;
-  border-bottom: 2px solid var(--fg);
-}
-
-.table-wrap { overflow-x: auto; }
-
 table {
   width: auto;
+  margin: 0 auto 3rem;
   border-collapse: collapse;
   font-size: min(1.05rem, 4.2vw);
 }
@@ -70,16 +53,40 @@ table {
 th,
 td { padding: 0.15rem 0.3rem; vertical-align: middle; }
 
+/* The header stays at the top while the list scrolls. */
 thead th {
   position: sticky;
   top: 0;
   z-index: 1;
-  font-size: 0.8rem;
+  padding: 0.3rem;
   font-weight: 600;
   color: var(--muted);
   text-align: left;
+  vertical-align: bottom;
   background: var(--bg);
-  border-bottom: 1px solid var(--line);
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+thead th.word { font-size: 0.8rem; }
+
+/* One column per bit, matching the width of the cells below. The value is
+   rotated 90 degrees counter-clockwise. */
+.bit-head {
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 1.35em;
+  height: 3.2em;
+  font-size: 0.9em;
+  font-weight: 400;
+}
+
+.bit-head > span {
+  padding-bottom: 0.15em;
+  font-size: 0.8em;
+  line-height: 1;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
 }
 
 /* Fixed width keeps every section the same size; the extra space stays
@@ -140,7 +147,7 @@ footer {
 @media print {
   body { padding: 0; }
   footer { display: none; }
-  thead th { position: static; }
-  section { break-inside: avoid-page; }
+  thead { display: table-header-group; }
+  thead th { position: static; box-shadow: none; border-bottom: 1px solid var(--line); }
   tr { break-inside: avoid; }
 }

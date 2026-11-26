@@ -1,0 +1,11 @@
+baseURL = "/"
+title = "BIP39 wordlist"
+locale = "en"
+
+# Output goes to ../site so the GitHub Pages workflow can publish that folder.
+publishDir = "../site"
+
+# Relative links keep the site working under any subdirectory.
+relativeURLs = true
+
+disableKinds = ["taxonomy", "term", "sitemap", "RSS", "robotsTXT", "404", "section"]

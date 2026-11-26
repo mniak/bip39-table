@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>{{ .Site.Title }}</title>
+  <meta name="description" content="The 2048 words of the BIP39 English wordlist, with each word's number in binary.">
+  {{ with resources.Get "css/style.css" }}
+    {{ $style := . | minify | fingerprint }}
+    <link rel="stylesheet" href="{{ $style.RelPermalink }}" integrity="{{ $style.Data.Integrity }}">
+  {{ end }}
+</head>
+<body>
+  <header class="top">
+    <h1>{{ .Site.Title }}</h1>
+  </header>
+  <main>
+    {{ block "main" . }}{{ end }}
+  </main>
+  <footer>
+    <p><a href="{{ "bip39_english.pdf" | relURL }}">Download the PDF</a> · Source: <a href="https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt">BIP-0039 · english.txt</a> (2048 words).</p>
+  </footer>
+</body>
+</html>
