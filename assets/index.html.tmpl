@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>BIP39 wordlist</title>
+<meta name="description" content="The 2048 words of the BIP39 English wordlist, with each word's number in binary.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>BIP39 wordlist</h1>
+</header>
+<main>
+{{range .Sections}}
+  <section id="sec{{.Start}}" aria-labelledby="h{{.Start}}">
+    <h2 id="h{{.Start}}">{{.Start}}–{{.End}} · {{.First}} → {{.Last}}</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th scope="col">Binary</th><th class="word" scope="col">Word</th></tr>
+        </thead>
+        <tbody>
+        {{range .Rows}}
+          <tr id="p{{.Number}}">
+            <td class="bin"><span class="sr">Binary {{.Binary}}</span><span aria-hidden="true">{{range .Groups}}<span class="group">{{range .}}<span class="bit {{if .One}}b1{{else}}b0{{end}}">{{if .One}}1{{else}}0{{end}}</span>{{end}}</span>{{end}}</span></td>
+            <td class="word">{{.Word}}</td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{{end}}
+</main>
+<footer>
+  <p><a href="bip39_english.pdf">Download the PDF</a> · Source: <a href="https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt">BIP-0039 · english.txt</a> (2048 words).</p>
+</footer>
+</body>
+</html>
