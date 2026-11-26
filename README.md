@@ -2,8 +2,15 @@
 
 Generates, from the official [BIP-0039 English wordlist](https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt):
 
-- `bip39_english.pdf` — all 2048 words on A4 pages, with each index in binary.
+- `site/bip39_english.pdf` — all 2048 words on A4 pages, with each index in binary.
 - `site/` — a static site with the same content, ready for GitHub Pages.
+
+## Project structure
+
+- `main.go` — downloads the word list and runs both generators.
+- `pdf.go` — PDF layout and drawing.
+- `site.go` — static site generation.
+- `assets/` — HTML template and CSS embedded into the binary.
 
 ## Running
 
@@ -11,7 +18,7 @@ Generates, from the official [BIP-0039 English wordlist](https://github.com/bitc
 go run .
 ```
 
-You need Go installed and internet access (the list is downloaded at runtime). The command creates the PDF and the `site/` directory.
+You need Go installed and internet access (the list is downloaded at runtime). The command creates the `site/` directory with the PDF, the HTML page, and the CSS. The PDF is written once, directly into `site/`, because that is the directory published by GitHub Pages.
 
 ## Representation rules
 
@@ -28,7 +35,7 @@ You need Go installed and internet access (the list is downloaded at runtime). T
 
 ## Site
 
-- `site/index.html`, `site/style.css`, `site/app.js`, and the PDF copied into `site/`.
+- `site/index.html`, `site/style.css`, and `site/bip39_english.pdf`.
 - 8 sections of 256 words. Each section has a heading with its range and its first and last word.
 - No JavaScript and no external requests; the page is plain HTML and CSS.
 - Works from any subdirectory (paths are relative), so it serves both `user.github.io` and `user.github.io/repository/`.
@@ -50,4 +57,4 @@ You need Go installed and internet access (the list is downloaded at runtime). T
 
 3. On every push to `main`, the workflow `.github/workflows/pages.yml` runs `go run .`, publishes the `site/` directory, and the site is available at `https://YOUR-USER.github.io/bip39pdf/`.
 
-The `site/` directory and the PDF are listed in `.gitignore` because they are generated at build time. If you prefer publishing straight from the repository, remove those lines, run `go run .`, and configure Pages to serve the `/site` directory.
+The `site/` directory is listed in `.gitignore` because it is generated at build time. If you prefer publishing straight from the repository, remove that line, run `go run .`, and configure Pages to serve the `/site` directory.

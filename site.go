@@ -3,9 +3,7 @@ package main
 import (
 	"bytes"
 	"embed"
-	"fmt"
 	"html/template"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,8 +42,9 @@ type siteBit struct {
 	One bool
 }
 
-// generateSite writes the static site into dir and copies the PDF there.
-func generateSite(words []string, pdfPath, dir string) error {
+// generateSite writes the static site into dir. The PDF is generated directly
+// into that directory by generatePDF, so there is nothing to copy here.
+func generateSite(words []string, dir string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -87,7 +86,7 @@ func generateSite(words []string, pdfPath, dir string) error {
 		}
 	}
 
-	return copyFile(pdfPath, filepath.Join(dir, filepath.Base(pdfPath)))
+	return nil
 }
 
 func buildRow(number int, word string, width int) siteRow {
@@ -118,23 +117,4 @@ func groupBinary(digits string) string {
 		b.WriteRune(d)
 	}
 	return b.String()
-}
-
-func copyFile(source, destination string) error {
-	in, err := os.Open(source)
-	if err != nil {
-		return fmt.Errorf("open %s: %w", source, err)
-	}
-	defer in.Close()
-
-	out, err := os.Create(destination)
-	if err != nil {
-		return fmt.Errorf("create %s: %w", destination, err)
-	}
-	defer out.Close()
-
-	if _, err := io.Copy(out, in); err != nil {
-		return fmt.Errorf("copy to %s: %w", destination, err)
-	}
-	return out.Close()
 }
