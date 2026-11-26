@@ -55,7 +55,8 @@ hugo server --source hugo
 ## Site
 
 - One single table for the whole list, with a frozen header that shows the value of each bit (2048, 1024, …, 1) rotated 90 degrees counter-clockwise.
-- No JavaScript and no external requests; the page is plain HTML and CSS.
+- Each bit value is a three-state filter (any → 1 → 0): a row stays visible only if it matches every active filter.
+- One small JavaScript file for the filter; no external requests.
 - Relative URLs, so it works under any subdirectory (`user.github.io` or `user.github.io/repository/`).
 - The CSS is processed by Hugo Pipes, which minifies it and adds a content hash.
 

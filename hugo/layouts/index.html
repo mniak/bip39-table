@@ -2,10 +2,7 @@
   <table>
     <thead>
       <tr>
-        <th class="bin" scope="col">
-          <span class="sr">Bit values</span>
-          <span aria-hidden="true">{{ range hugo.Data.words.weights }}<span class="group">{{ range . }}<span class="bit-head"><span>{{ . }}</span></span>{{ end }}</span>{{ end }}</span>
-        </th>
+        <th class="bin" scope="col"><span class="sr">Bit values. Click a value to filter: any, 1, 0.</span>{{ range hugo.Data.words.weights }}<span class="group">{{ range . }}<button type="button" class="bit-head" data-value="{{ . }}" data-state="undefined" aria-label="Bit {{ . }} filter: any" title="Filter: any / 1 / 0"><span>{{ . }}</span></button>{{ end }}</span>{{ end }}</th>
         <th class="word" scope="col">Word</th>
       </tr>
     </thead>

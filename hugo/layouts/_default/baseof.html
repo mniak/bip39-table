@@ -21,5 +21,9 @@
   <footer>
     <p><a href="{{ "bip39_english.pdf" | relURL }}">Download the PDF</a> · Source: <a href="https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt">BIP-0039 · english.txt</a> (2048 words).</p>
   </footer>
+  {{ with resources.Get "js/filter.js" }}
+    {{ $script := . | minify | fingerprint }}
+    <script src="{{ $script.RelPermalink }}" integrity="{{ $script.Data.Integrity }}" defer></script>
+  {{ end }}
 </body>
 </html>
