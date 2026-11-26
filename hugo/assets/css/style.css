@@ -69,11 +69,12 @@ thead th {
 
 thead th.word { font-size: 0.8rem; }
 
-/* One column per bit, matching the width of the cells below. The value is
-   rotated 90 degrees counter-clockwise. */
+/* One column per bit, matching the width of the cells below. Every header has
+   the same height, whatever the number of digits, and the value is rotated
+   90 degrees counter-clockwise. */
 .bit-head {
   display: inline-flex;
-  align-items: flex-end;
+  align-items: stretch;
   justify-content: center;
   width: 1.35em;
   height: 3.2em;
@@ -87,22 +88,34 @@ thead th.word { font-size: 0.8rem; }
   cursor: pointer;
 }
 
+/* The fixed height is what makes every header equally tall, even when the
+   number has fewer digits; text-align centres the value along the vertical
+   inline axis. */
 .bit-head > span {
+  display: block;
+  width: 100%;
+  height: 100%;
   padding: 0.2em 0.3em;
   font-size: 0.8em;
   line-height: 1;
+  text-align: center;
   border-radius: 2px;
   writing-mode: vertical-rl;
   transform: rotate(180deg);
 }
 
-.bit-head:hover > span { background: var(--hover); }
+.bit-head:not(.is-static):hover > span { background: var(--hover); }
 
 .bit-head:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
   border-radius: 2px;
 }
+
+/* A column whose digit never changes has nothing to filter, so it is not
+   clickable and its number is faded. */
+.bit-head.is-static { cursor: default; }
+.bit-head.is-static > span { opacity: 0.4; }
 
 /* Active filter states, using the same colours as the bit cells. */
 .bit-head[data-state="1"] > span { background: var(--bit1); color: var(--bit1-fg); }
@@ -132,6 +145,9 @@ td.bin { white-space: nowrap; }
 
 .b0 { color: var(--bit0-fg); background: var(--bit0); }
 .b1 { color: var(--bit1-fg); background: var(--bit1); }
+
+/* Values of a column that never changes are faded too. */
+.bit.is-static { opacity: 0.4; }
 
 tbody tr:hover { background: var(--hover); }
 

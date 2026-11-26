@@ -10,10 +10,11 @@ import (
 
 // siteData is the JSON consumed by the Hugo templates (hugo/data/words.json).
 type siteData struct {
-	Total   int       `json:"total"`
-	Bits    int       `json:"bits"`
-	Weights [][]int   `json:"weights"` // bit values, most significant first, grouped in fours
-	Rows    []siteRow `json:"rows"`
+	Total    int       `json:"total"`
+	Bits     int       `json:"bits"`
+	Weights  [][]int   `json:"weights"`  // bit values, most significant first, grouped in fours
+	Constant []string  `json:"constant"` // per bit: "" when both digits occur, otherwise the only digit
+	Rows     []siteRow `json:"rows"`
 }
 
 type siteRow struct {
@@ -27,9 +28,10 @@ type siteRow struct {
 func writeSiteData(words []string, path string) error {
 	width := bitWidth(len(words))
 	data := siteData{
-		Total:   len(words),
-		Bits:    width,
-		Weights: bitWeights(width),
+		Total:    len(words),
+		Bits:     width,
+		Weights:  bitWeights(width),
+		Constant: constantDigits(len(words), width),
 	}
 	for number, word := range words {
 		data.Rows = append(data.Rows, buildRow(number, word, width))
@@ -54,6 +56,35 @@ func bitWeights(bits int) [][]int {
 		groups = append(groups, group)
 	}
 	return groups
+}
+
+// constantDigits reports, for each bit position, the only digit that every
+// index uses there. It returns "" when both 0 and 1 occur, meaning the column
+// has options and can be used as a filter. For 2048 words in 12 bits, only the
+// 2048 bit is constant (always 0).
+func constantDigits(total, width int) []string {
+	seen := make([]byte, width) // bit 1: saw '0'; bit 2: saw '1'
+	for number := 0; number < total; number++ {
+		digits := binaryWithPadding(number, width)
+		for i := 0; i < width; i++ {
+			if digits[i] == '0' {
+				seen[i] |= 1
+			} else {
+				seen[i] |= 2
+			}
+		}
+	}
+
+	constant := make([]string, width)
+	for i, mask := range seen {
+		switch mask {
+		case 1:
+			constant[i] = "0"
+		case 2:
+			constant[i] = "1"
+		}
+	}
+	return constant
 }
 
 func buildRow(number int, word string, width int) siteRow {

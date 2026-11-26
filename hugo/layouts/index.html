@@ -2,14 +2,40 @@
   <table>
     <thead>
       <tr>
-        <th class="bin" scope="col"><span class="sr">Bit values. Click a value to filter: any, 1, 0.</span>{{ range hugo.Data.words.weights }}<span class="group">{{ range . }}<button type="button" class="bit-head" data-value="{{ . }}" data-state="undefined" aria-label="Bit {{ . }} filter: any" title="Filter: any / 1 / 0"><span>{{ . }}</span></button>{{ end }}</span>{{ end }}</th>
+        <th class="bin" scope="col">
+          <span class="sr">Bit values. Click a value to filter: any, 1, 0. Columns that never change are disabled.</span>
+          {{ range $gi, $group := hugo.Data.words.weights }}
+          <span class="group">
+            {{ range $bi, $value := $group }}
+            {{ $fixed := index hugo.Data.words.constant (add (mul $gi 4) $bi) }}
+            {{ if $fixed }}
+            <button type="button" class="bit-head is-static" data-value="{{ $value }}" aria-label="Bit {{ $value }} is always {{ $fixed }}" title="Bit {{ $value }} is always {{ $fixed }}" disabled><span>{{ $value }}</span></button>
+            {{ else }}
+            <button type="button" class="bit-head" data-value="{{ $value }}" data-state="undefined" aria-label="Bit {{ $value }} filter: any" title="Filter: any / 1 / 0"><span>{{ $value }}</span></button>
+            {{ end }}
+            {{ end }}
+          </span>
+          {{ end }}
+        </th>
         <th class="word" scope="col">Word</th>
       </tr>
     </thead>
     <tbody>
       {{ range hugo.Data.words.rows }}
       <tr id="p{{ .number }}">
-        <td class="bin"><span class="sr">Binary {{ .binary }}</span><span aria-hidden="true">{{ range .groups }}<span class="group">{{ range . }}<span class="bit {{ if eq . "1" }}b1{{ else }}b0{{ end }}">{{ . }}</span>{{ end }}</span>{{ end }}</span></td>
+        <td class="bin">
+          <span class="sr">Binary {{ .binary }}</span>
+          <span aria-hidden="true">
+            {{ range $gi, $group := .groups }}
+            <span class="group">
+              {{ range $bi, $digit := $group }}
+              {{ $fixed := index hugo.Data.words.constant (add (mul $gi 4) $bi) }}
+              <span class="bit {{ if eq $digit "1" }}b1{{ else }}b0{{ end }}{{ if $fixed }} is-static{{ end }}">{{ $digit }}</span>
+              {{ end }}
+            </span>
+            {{ end }}
+          </span>
+        </td>
         <td class="word">{{ .word }}</td>
       </tr>
       {{ end }}

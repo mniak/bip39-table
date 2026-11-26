@@ -36,6 +36,9 @@
   }
 
   buttons.forEach((button, index) => {
+    // Columns whose digit never changes have no options to filter.
+    if (button.disabled) return;
+
     setLabel(button, "undefined");
 
     button.addEventListener("click", () => {
