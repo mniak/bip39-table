@@ -12,30 +12,19 @@ import (
 )
 
 const (
-	listURL = "https://raw.githubusercontent.com/bitcoin/bips/refs/heads/master/bip-0039/english.txt"
-	pdfFile = "bip39_english.pdf"
-	hugoDir = "hugo"
+	listBaseURL = "https://raw.githubusercontent.com/bitcoin/bips/refs/heads/master/bip-0039/"
+	pdfFile     = "bip39_english.pdf"
+	hugoDir     = "hugo"
+
+	// Every official BIP39 list has this many words.
+	wordCount = 2048
 
 	// Maximum width of the binary area in bits (supports up to 4096 rows).
 	maxBits = 12
 )
 
 func main() {
-	words, err := downloadList(listURL)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "error downloading the list:", err)
-		os.Exit(1)
-	}
-	if len(words) == 0 {
-		fmt.Fprintln(os.Stderr, "error: the list is empty")
-		os.Exit(1)
-	}
-	if len(words) > 1<<maxBits {
-		fmt.Fprintf(os.Stderr, "the list has %d words, more than supported (%d)\n", len(words), 1<<maxBits)
-		os.Exit(1)
-	}
-
-	dataDir := filepath.Join(hugoDir, "data")
+	dataDir := filepath.Join(hugoDir, "data", "wordlists")
 	staticDir := filepath.Join(hugoDir, "static")
 	for _, dir := range []string{dataDir, staticDir} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -44,21 +33,47 @@ func main() {
 		}
 	}
 
-	// The PDF is written once, into Hugo's static directory, so Hugo copies it
-	// to the published site.
+	var englishWords []string
+	for _, lang := range languages {
+		url := listBaseURL + lang.File + ".txt"
+		words, err := downloadList(url)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error downloading %s: %v\n", lang.File, err)
+			os.Exit(1)
+		}
+		if len(words) != wordCount {
+			fmt.Fprintf(os.Stderr, "%s: expected %d words, got %d\n", lang.File, wordCount, len(words))
+			os.Exit(1)
+		}
+		if len(words) > 1<<maxBits {
+			fmt.Fprintf(os.Stderr, "%s: %d words, more than supported (%d)\n", lang.File, len(words), 1<<maxBits)
+			os.Exit(1)
+		}
+		if lang.Code == "en" {
+			englishWords = words
+		}
+
+		dataPath := filepath.Join(dataDir, lang.Code+".json")
+		if err := writeSiteData(words, lang.File+".txt", dataPath); err != nil {
+			fmt.Fprintf(os.Stderr, "error generating the data for %s: %v\n", lang.Code, err)
+			os.Exit(1)
+		}
+		fmt.Printf("Site data: %s (%d words)\n", dataPath, len(words))
+	}
+
+	if len(englishWords) == 0 {
+		fmt.Fprintln(os.Stderr, "error: the English word list was not loaded")
+		os.Exit(1)
+	}
+
+	// The PDF uses the core fonts, so it stays English-only. It is also cheap to
+	// print: white background and white zero cells.
 	pdfPath := filepath.Join(staticDir, pdfFile)
-	if err := generatePDF(words, pdfPath); err != nil {
+	if err := generatePDF(englishWords, pdfPath); err != nil {
 		fmt.Fprintln(os.Stderr, "error generating the PDF:", err)
 		os.Exit(1)
 	}
-	fmt.Printf("PDF generated: %s (%d rows)\n", pdfPath, len(words))
-
-	dataPath := filepath.Join(dataDir, "words.json")
-	if err := writeSiteData(words, dataPath); err != nil {
-		fmt.Fprintln(os.Stderr, "error generating the site data:", err)
-		os.Exit(1)
-	}
-	fmt.Printf("Site data generated: %s\n", dataPath)
+	fmt.Printf("PDF generated: %s (%d rows)\n", pdfPath, len(englishWords))
 
 	if err := buildSite(hugoDir); err != nil {
 		fmt.Fprintln(os.Stderr, "error building the site:", err)
@@ -86,6 +101,10 @@ func downloadList(url string) ([]string, error) {
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, err
+	}
+	if len(words) > 0 {
+		// Some editors add a byte-order mark to the first line.
+		words[0] = strings.TrimPrefix(words[0], "\ufeff")
 	}
 	return words, nil
 }

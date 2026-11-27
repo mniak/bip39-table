@@ -48,8 +48,12 @@ type bitStyle struct {
 }
 
 var (
-	styleZero = bitStyle{background: [3]int{224, 224, 224}, text: [3]int{25, 25, 25}}
+	styleZero = bitStyle{background: [3]int{255, 255, 255}, text: [3]int{25, 25, 25}}
 	styleOne  = bitStyle{background: [3]int{25, 25, 25}, text: [3]int{255, 255, 255}}
+
+	// cellBorder keeps the grid visible on white paper without filling the
+	// cells with ink.
+	cellBorder = [3]int{200, 200, 200}
 )
 
 // layout holds the measurements computed from the word list.
@@ -191,7 +195,8 @@ func (d *pdfDoc) writeBinary(x, y float64, number int) {
 	digits := binaryWithPadding(number, d.lay.bits)
 
 	d.pdf.SetFont("Courier", "B", bitFontSize)
-	d.pdf.SetDrawColor(255, 255, 255)
+	// Light grey borders keep the grid visible on white paper with little ink.
+	d.pdf.SetDrawColor(cellBorder[0], cellBorder[1], cellBorder[2])
 	d.pdf.SetLineWidth(0.2)
 
 	for i, digit := range digits {

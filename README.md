@@ -1,9 +1,9 @@
 # BIP39 in binary — PDF and Hugo site
 
-Generates, from the official [BIP-0039 English wordlist](https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt):
+Generates from the ten official [BIP-0039 wordlists](https://github.com/bitcoin/bips/tree/master/bip-0039):
 
-- `site/bip39_english.pdf` — all 2048 words on A4 pages, with each index in binary.
-- `site/` — a static site built with [Hugo](https://gohugo.io/).
+- `site/bip39_english.pdf` — the English list only, all 2048 words on A4 pages, with each index in binary.
+- `site/` — a multilingual static site built with [Hugo](https://gohugo.io/).
 
 ## Requirements
 
@@ -14,20 +14,21 @@ Generates, from the official [BIP-0039 English wordlist](https://github.com/bitc
 
 `go run .` does three things:
 
-1. Downloads the word list.
-2. Writes `hugo/data/words.json` and generates the PDF at `hugo/static/bip39_english.pdf`.
-3. Runs Hugo, which builds the final site into `site/`.
+1. Downloads the ten official wordlists and checks each contains 2048 words.
+2. Writes `hugo/data/wordlists/<language-code>.json` and generates the English PDF at `hugo/static/bip39_english.pdf`.
+3. Runs Hugo, which builds the final site into `site/`, including a separately rendered English page at `/en/` as well as the default root page.
 
 ## Project structure
 
-- `main.go` — downloads the list and runs the steps.
+- `main.go` — downloads the lists and runs the steps.
+- `languages.go` — official list filenames and language codes.
 - `pdf.go` — PDF layout and drawing.
 - `site.go` — writes the Hugo data file and runs Hugo.
 - `hugo/` — Hugo project.
   - `hugo/hugo.toml` — site configuration (`publishDir = "../site"`, relative URLs).
   - `hugo/layouts/` — page templates.
   - `hugo/assets/css/style.css` — styles, minified and fingerprinted by Hugo Pipes.
-  - `hugo/data/words.json` — generated data read by the templates.
+  - `hugo/data/wordlists/` — generated per-language data read by the templates.
   - `hugo/static/bip39_english.pdf` — generated PDF copied to the site.
 
 ## Preview
@@ -39,21 +40,26 @@ go run .
 hugo server --source hugo
 ```
 
+The Hugo development server serves English at the root and redirects `/en/` there. The standalone `/en/` page is produced by `go run .`; serve the built `site/` directory to preview it.
+
 ## Representation rules
 
 - Each line of the list is a number, starting at 0.
 - The number is written in binary with a fixed width: it uses the bits of the largest index (2047 = 11 bits) rounded up to a multiple of 4, that is, 12 bits.
 - Digits are grouped in fours, with a space between groups: `0111 1111 1111`.
-- Where the digit is `0` the background is very light; where it is `1` the background is very dark.
+- The site has a medium dusty-blue background. The PDF keeps a white background so it stays cheap to print.
+- Where the digit is `0` the cell is light (white in the PDF, cream on the site); where it is `1` the cell is dark (near-black in the PDF, deep plum on the site).
 - Numbers and words use a monospaced font.
 
 ## PDF
 
 - A4 portrait, with two or more columns per page (the program computes how many fit).
 - Each page header shows the first and last word on that page.
+- White background, white `0` cells and light grey borders, so printing uses little ink.
 
 ## Site
 
+- English is at `/` and `/en/`; Spanish, French, Italian, Portuguese, Czech, Japanese, Korean, Simplified Chinese and Traditional Chinese are at `/es/`, `/fr/`, `/it/`, `/pt/`, `/cs/`, `/ja/`, `/ko/`, `/zh-cn/` and `/zh-tw/`.
 - One single table for the whole list, with a frozen header that shows the value of each bit (2048, 1024, …, 1) rotated 90 degrees counter-clockwise.
 - Each bit value is a three-state filter (any → 1 → 0): a row stays visible only if it matches every active filter.
 - A bit whose digit is the same in every word (for 2048 words, the 2048 bit is always 0) has no options: it is not clickable and its header and values are faded.
@@ -77,4 +83,4 @@ hugo server --source hugo
 
 3. On every push to `main`, the workflow `.github/workflows/pages.yml` installs Go and Hugo, runs `go run .`, publishes the `site/` directory, and the site is available at `https://YOUR-USER.github.io/bip39pdf/`.
 
-The `site/` directory, the generated data file, and the generated PDF are listed in `.gitignore` because they are created at build time.
+The `site/` directory, generated data files, and the generated PDF are listed in `.gitignore` because they are created at build time.

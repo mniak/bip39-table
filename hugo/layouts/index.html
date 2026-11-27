@@ -36,9 +36,25 @@
             {{ end }}
           </span>
         </td>
-        <td class="word">{{ .word }}</td>
+        <td class="word"><button type="button" class="word-button" aria-label="Enlarge {{ .word }} and its bits">{{ .word }}</button></td>
       </tr>
       {{ end }}
     </tbody>
   </table>
+  <dialog class="word-dialog" aria-labelledby="dialog-word" aria-describedby="dialog-binary">
+    <div class="dialog-content">
+      <button type="button" class="dialog-close" aria-label="Close">×</button>
+      <h2 id="dialog-word"></h2>
+      <div class="dialog-weights" aria-hidden="true">
+        {{ range hugo.Data.words.weights }}
+        <span class="group">
+          {{ range . }}
+          <span class="bit"><span>{{ . }}</span></span>
+          {{ end }}
+        </span>
+        {{ end }}
+      </div>
+      <div id="dialog-binary" class="dialog-binary"></div>
+    </div>
+  </dialog>
 {{ end }}

@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 )
 
-// siteData is the JSON consumed by the Hugo templates (hugo/data/words.json).
+// siteData is the JSON consumed by the Hugo templates (hugo/data/wordlists/<code>.json).
 type siteData struct {
+	Source   string    `json:"source"`
 	Total    int       `json:"total"`
 	Bits     int       `json:"bits"`
 	Weights  [][]int   `json:"weights"`  // bit values, most significant first, grouped in fours
@@ -25,9 +27,10 @@ type siteRow struct {
 }
 
 // writeSiteData writes the JSON that Hugo reads from its data directory.
-func writeSiteData(words []string, path string) error {
+func writeSiteData(words []string, source, path string) error {
 	width := bitWidth(len(words))
 	data := siteData{
+		Source:   source,
 		Total:    len(words),
 		Bits:     width,
 		Weights:  bitWeights(width),
@@ -131,5 +134,27 @@ func buildSite(sourceDir string) error {
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("hugo: %w", err)
 	}
-	return nil
+
+	// Render English again with the default language in a subdirectory. Copying
+	// the root HTML would leave its relative asset and navigation links wrong.
+	tmp, err := os.MkdirTemp("", "bip39-hugo-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	cmd = exec.Command(hugo, "--source", sourceDir, "--destination", tmp, "--quiet")
+	cmd.Env = append(os.Environ(), "HUGO_DEFAULTCONTENTLANGUAGEINSUBDIR=true")
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("hugo English subdirectory: %w", err)
+	}
+	page, err := os.ReadFile(filepath.Join(tmp, "en", "index.html"))
+	if err != nil {
+		return err
+	}
+	dest := filepath.Join(sourceDir, "..", "site", "en")
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dest, "index.html"), page, 0o644)
 }
