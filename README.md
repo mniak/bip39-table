@@ -61,9 +61,10 @@ The Hugo development server serves English at the root and redirects `/en/` ther
 
 - English is at `/` and `/en/`; Spanish, French, Italian, Portuguese, Czech, Japanese, Korean, Simplified Chinese and Traditional Chinese are at `/es/`, `/fr/`, `/it/`, `/pt/`, `/cs/`, `/ja/`, `/ko/`, `/zh-cn/` and `/zh-tw/`.
 - One single table for the whole list, with a frozen header that shows the value of each bit (2048, 1024, …, 1) rotated 90 degrees counter-clockwise.
-- Each bit value is a three-state filter (any → 1 → 0): a row stays visible only if it matches every active filter.
+- The table is not filtered. Clicking a bit value in the header opens a dialog with one word whose bit is 1 (the first in the list).
+- In that dialog each bit cycles any → 1 → 0. The word shown is the first one in the list that matches every chosen bit.
 - A bit whose digit is the same in every word (for 2048 words, the 2048 bit is always 0) has no options: it is not clickable and its header and values are faded.
-- One small JavaScript file for the filter; no external requests.
+- Small JavaScript files for the two dialogs (`word-dialog.js` and `bit-dialog.js`); no external requests.
 - Relative URLs, so it works under any subdirectory (`user.github.io` or `user.github.io/repository/`).
 - The CSS is processed by Hugo Pipes, which minifies it and adds a content hash.
 

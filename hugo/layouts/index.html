@@ -3,19 +3,8 @@
     <thead>
       <tr>
         <th class="bin" scope="col">
-          <span class="sr">Bit values. Click a value to filter: any, 1, 0. Columns that never change are disabled.</span>
-          {{ range $gi, $group := hugo.Data.words.weights }}
-          <span class="group">
-            {{ range $bi, $value := $group }}
-            {{ $fixed := index hugo.Data.words.constant (add (mul $gi 4) $bi) }}
-            {{ if $fixed }}
-            <button type="button" class="bit-head is-static" data-value="{{ $value }}" aria-label="Bit {{ $value }} is always {{ $fixed }}" title="Bit {{ $value }} is always {{ $fixed }}" disabled><span>{{ $value }}</span></button>
-            {{ else }}
-            <button type="button" class="bit-head" data-value="{{ $value }}" data-state="undefined" aria-label="Bit {{ $value }} filter: any" title="Filter: any / 1 / 0"><span>{{ $value }}</span></button>
-            {{ end }}
-            {{ end }}
-          </span>
-          {{ end }}
+          <span class="sr">Bit values. Click a value to choose a word that has that bit set to 1. Columns that never change are disabled.</span>
+          {{ partial "bit-heads.html" . }}
         </th>
         <th class="word" scope="col">Word</th>
       </tr>
@@ -55,6 +44,16 @@
         {{ end }}
       </div>
       <div id="dialog-binary" class="dialog-binary"></div>
+    </div>
+  </dialog>
+  <dialog class="bit-dialog" aria-labelledby="bit-dialog-word" aria-describedby="bit-dialog-binary">
+    <div class="dialog-content">
+      <button type="button" class="dialog-close" aria-label="Close">×</button>
+      <div class="bit-picker">
+        {{ partial "bit-heads.html" . }}
+      </div>
+      <h2 id="bit-dialog-word"></h2>
+      <div id="bit-dialog-binary" class="dialog-binary"></div>
     </div>
   </dialog>
 {{ end }}

@@ -27,11 +27,11 @@
     {{ $data := index hugo.Data.wordlists .Site.Language.Lang }}
     <p><a href="{{ "bip39_english.pdf" | relURL }}">Download the PDF (English only)</a> · Source: <a href="https://github.com/bitcoin/bips/blob/master/bip-0039/{{ $data.source }}">BIP-0039 · {{ $data.source }}</a> ({{ $data.total }} words).</p>
   </footer>
-  {{ with resources.Get "js/filter.js" }}
+  {{ with resources.Get "js/word-dialog.js" }}
     {{ $script := . | minify | fingerprint }}
     <script src="{{ $script.RelPermalink }}" integrity="{{ $script.Data.Integrity }}" defer></script>
   {{ end }}
-  {{ with resources.Get "js/word-dialog.js" }}
+  {{ with resources.Get "js/bit-dialog.js" }}
     {{ $script := . | minify | fingerprint }}
     <script src="{{ $script.RelPermalink }}" integrity="{{ $script.Data.Integrity }}" defer></script>
   {{ end }}

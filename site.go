@@ -63,8 +63,8 @@ func bitWeights(bits int) [][]int {
 
 // constantDigits reports, for each bit position, the only digit that every
 // index uses there. It returns "" when both 0 and 1 occur, meaning the column
-// has options and can be used as a filter. For 2048 words in 12 bits, only the
-// 2048 bit is constant (always 0).
+// has options and can be chosen in the bit dialog. For 2048 words in 12 bits,
+// only the 2048 bit is constant (always 0).
 func constantDigits(total, width int) []string {
 	seen := make([]byte, width) // bit 1: saw '0'; bit 2: saw '1'
 	for number := 0; number < total; number++ {
