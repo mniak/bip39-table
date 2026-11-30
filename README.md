@@ -39,7 +39,7 @@ python3 -m http.server -d site
 
 ## Publishing to Vercel
 
-Import the repository into Vercel with the root directory set to the repository root. The checked-in `vercel.json` runs `go run .` and publishes `site/`. The build needs Go and network access to GitHub and the Go module proxy.
+Import the repository into Vercel with the root directory set to the repository root. The checked-in `vercel.json` runs `scripts/vercel-build.sh`, which downloads the Go version from `go.mod` (the Vercel build image has no Go), runs `go run .` and publishes `site/`. The build needs network access to go.dev, GitHub and the Go module proxy.
 
 ## Publishing to GitHub Pages
 
