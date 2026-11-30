@@ -81,6 +81,10 @@ func TestMultilingualSite(t *testing.T) {
 			if count := strings.Count(html, `<tr id="p`); count != 3 {
 				t.Errorf("got %d word rows, want 3", count)
 			}
+			// Four bits are rendered both in the table header and in the dialog.
+			if count := strings.Count(html, `class="bit-head`); count != 8 {
+				t.Errorf("got %d bit buttons, want 8", count)
+			}
 			basePath := "https://example.com/bip39pdf/"
 			if lang.Code != "" {
 				basePath += lang.Code + "/"

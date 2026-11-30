@@ -1,4 +1,5 @@
 {{ define "main" }}
+  {{ $data := index hugo.Data.wordlists .Site.Language.Lang }}
   <table>
     <thead>
       <tr>
@@ -10,7 +11,7 @@
       </tr>
     </thead>
     <tbody>
-      {{ range hugo.Data.words.rows }}
+      {{ range $data.rows }}
       <tr id="p{{ .number }}">
         <td class="bin">
           <span class="sr">Binary {{ .binary }}</span>
@@ -18,7 +19,7 @@
             {{ range $gi, $group := .groups }}
             <span class="group">
               {{ range $bi, $digit := $group }}
-              {{ $fixed := index hugo.Data.words.constant (add (mul $gi 4) $bi) }}
+              {{ $fixed := index $data.constant (add (mul $gi 4) $bi) }}
               <span class="bit {{ if eq $digit "1" }}b1{{ else }}b0{{ end }}{{ if $fixed }} is-static{{ end }}">{{ $digit }}</span>
               {{ end }}
             </span>
