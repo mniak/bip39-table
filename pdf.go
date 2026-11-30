@@ -2,6 +2,13 @@ package main
 
 import (
 	"fmt"
+	"io"
+	"math/bits"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/go-pdf/fpdf"
 	"golang.org/x/text/encoding/charmap"
@@ -13,6 +20,10 @@ import (
 //  1. newPDFDoc computes the layout (columns, rows, cell sizes) from the word list.
 //  2. writePages splits the list into pages and draws each row.
 //  3. OutputFileAndClose writes the file.
+
+// fontBaseURL is the Google Fonts repository, pinned to a commit, where the
+// fonts for non-Latin lists are downloaded from.
+const fontBaseURL = "https://raw.githubusercontent.com/google/fonts/5026800714d07231937d92eb4cceabf06e05d74e/"
 
 // pdfStyle holds the page geometry (millimetres, A4 portrait) and font sizes.
 type pdfStyle struct {
@@ -32,13 +43,13 @@ type pdfStyle struct {
 }
 
 var (
-	regularStyle = pdfStyle{
+	largeStyle = pdfStyle{
 		sideMargin: 8, bottomMargin: 8,
 		titleY: 6, titleHeight: 6,
 		columnsY: 13, headerHeight: 4,
 		ruleY: 18, contentTop: 19,
 		rowHeight: 4.5, cellWidth: 4.5, groupGap: 1.5,
-		wordGap: 4, columnGap: 6,
+		wordGap: 2.5, columnGap: 8,
 		titleFontSize: 12, metaFontSize: 9, headerFontSize: 8, bitFontSize: 9, wordFontSize: 10,
 	}
 
@@ -49,7 +60,7 @@ var (
 		columnsY: 8.5, headerHeight: 3,
 		ruleY: 12, contentTop: 12.5,
 		rowHeight: 2.5, cellWidth: 2.5, groupGap: 0.8,
-		wordGap: 1.5, columnGap: 3,
+		wordGap: 1, columnGap: 4,
 		titleFontSize: 9, metaFontSize: 7, headerFontSize: 6, bitFontSize: 6, wordFontSize: 7,
 	}
 )
@@ -67,6 +78,10 @@ var (
 	// cellBorder keeps the grid visible on white paper without filling the
 	// cells with ink.
 	cellBorder = [3]int{200, 200, 200}
+
+	// separatorColor is a mid grey: enough to split the entries without
+	// competing with the bits.
+	separatorColor = [3]int{150, 150, 150}
 )
 
 // layout holds the measurements computed from the word list.
@@ -92,40 +107,57 @@ type pdfDoc struct {
 
 	pageStart   int    // index of the first word on the current page
 	first, last string // first and last word on the current page
+	worksheet   bool   // the worksheet page has its own header
+
+	text     worksheetText
+	textFont string // family for the worksheet text: Helvetica or an embedded font
 }
 
-// generatePDF writes the list to file. font is a TrueType font for words that
+// pdfContent is what goes into one PDF. WordFont is a TrueType font for words
 // the core fonts cannot show; when it is nil, words are written in Courier.
-func generatePDF(words []string, font []byte, st pdfStyle, file string) error {
-	doc, err := newPDFDoc(words, font, st)
+// TextFont does the same for the worksheet text, which falls back to Helvetica.
+type pdfContent struct {
+	Words     []string
+	WordFont  []byte
+	Worksheet worksheetText
+	TextFont  []byte
+}
+
+func generatePDF(c pdfContent, st pdfStyle, file string) error {
+	doc, err := newPDFDoc(c, st)
 	if err != nil {
 		return err
 	}
-	doc.writePages(words)
+	doc.writePages(c.Words)
+	doc.writeWorksheet(len(c.Words))
 	return doc.pdf.OutputFileAndClose(file)
 }
 
-func newPDFDoc(words []string, font []byte, st pdfStyle) (*pdfDoc, error) {
+func newPDFDoc(c pdfContent, st pdfStyle) (*pdfDoc, error) {
+	words := c.Words
 	pdf := fpdf.New("P", "mm", "A4", "")
 	doc := &pdfDoc{
 		pdf:      pdf,
 		st:       st,
 		tr:       pdf.UnicodeTranslatorFromDescriptor(""),
 		wordFont: "Courier",
+		text:     c.Worksheet,
+		textFont: "Helvetica",
 	}
-	if font != nil {
-		pdf.AddUTF8FontFromBytes("Word", "", font)
-		if err := pdf.Error(); err != nil {
-			return nil, fmt.Errorf("loading the font: %w", err)
-		}
+	if c.WordFont != nil {
+		pdf.AddUTF8FontFromBytes("Word", "", c.WordFont)
 		doc.wordFont = "Word"
-	} else {
-		encoder := charmap.Windows1252.NewEncoder()
-		for _, word := range words {
-			if _, err := encoder.String(word); err != nil {
-				return nil, fmt.Errorf("%q cannot be written with the core fonts; set a font for this language", word)
-			}
-		}
+	} else if !fitsCoreFonts(words...) {
+		return nil, fmt.Errorf("the words cannot be written with the core fonts; set a font for this language")
+	}
+	if c.TextFont != nil {
+		pdf.AddUTF8FontFromBytes("Text", "", c.TextFont)
+		doc.textFont = "Text"
+	} else if !fitsCoreFonts(c.Worksheet.all()...) {
+		return nil, fmt.Errorf("the worksheet text cannot be written with the core fonts; set a font for it")
+	}
+	if err := pdf.Error(); err != nil {
+		return nil, fmt.Errorf("loading the fonts: %w", err)
 	}
 
 	pdf.SetMargins(st.sideMargin, st.contentTop, st.sideMargin)
@@ -201,6 +233,9 @@ func (d *pdfDoc) writeRow(number int, word string) {
 // writeHeader draws the page title, the page's first and last words, the column
 // labels and the rule below them.
 func (d *pdfDoc) writeHeader() {
+	if d.worksheet {
+		return
+	}
 	d.pdf.SetTextColor(0, 0, 0)
 
 	d.pdf.SetFont("Helvetica", "B", d.st.titleFontSize)
@@ -220,6 +255,20 @@ func (d *pdfDoc) writeHeader() {
 	d.pdf.SetDrawColor(0, 0, 0)
 	d.pdf.SetLineWidth(0.2)
 	d.pdf.Line(d.st.sideMargin, d.st.ruleY, d.pageWidth-d.st.sideMargin, d.st.ruleY)
+
+	d.writeColumnSeparators()
+}
+
+// writeColumnSeparators draws a vertical rule between entries, so each binary
+// column is clearly paired with the word column to its right.
+func (d *pdfDoc) writeColumnSeparators() {
+	bottom := d.st.contentTop + float64(d.lay.rows)*d.st.rowHeight
+	d.pdf.SetDrawColor(separatorColor[0], separatorColor[1], separatorColor[2])
+	d.pdf.SetLineWidth(0.15)
+	for column := 1; column < d.lay.columns; column++ {
+		x := d.columnX(column) - d.st.columnGap/2
+		d.pdf.Line(x, d.st.columnsY, x, bottom)
+	}
 }
 
 // writeColumnLabels writes "Binary" and "Word" above each column.
@@ -292,4 +341,256 @@ func (d *pdfDoc) columnX(column int) float64 {
 // binaryWidth is the width of the binary area: cells plus the gaps between groups of 4.
 func (d *pdfDoc) binaryWidth(bits int) float64 {
 	return float64(bits)*d.st.cellWidth + float64(bits/4-1)*d.st.groupGap
+}
+
+// loadFont returns a font from the Google Fonts repository, keeping a copy in
+// fontDir so later builds do not download it again.
+func loadFont(path, fontDir string) ([]byte, error) {
+	cached := filepath.Join(fontDir, filepath.Base(path))
+	if data, err := os.ReadFile(cached); err == nil {
+		return data, nil
+	}
+
+	url := fontBaseURL + strings.NewReplacer("[", "%5B", "]", "%5D").Replace(path)
+	resp, err := http.Get(url)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("HTTP %s", resp.Status)
+	}
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := os.MkdirAll(fontDir, 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(cached, data, 0o644); err != nil {
+		return nil, err
+	}
+	return data, nil
+}
+
+// fitsCoreFonts reports whether the core fonts, which use cp1252, can show
+// every text.
+func fitsCoreFonts(texts ...string) bool {
+	encoder := charmap.Windows1252.NewEncoder()
+	for _, text := range texts {
+		if _, err := encoder.String(text); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// bitWidth returns how many bits every row uses: the bits of the largest index
+// (the last number), rounded up to a multiple of 4.
+func bitWidth(totalRows int) int {
+	n := bits.Len(uint(totalRows - 1))
+	if n == 0 {
+		n = 1
+	}
+	return (n + 3) / 4 * 4
+}
+
+// binaryWithPadding returns the number in binary, padded with leading zeros up
+// to the given width.
+func binaryWithPadding(n int, width int) string {
+	s := strconv.FormatInt(int64(n), 2)
+	if len(s) < width {
+		s = strings.Repeat("0", width-len(s)) + s
+	}
+	return s
+}
+
+// The worksheet is the last page of every PDF: optional metadata fields and
+// one numbered line per mnemonic word, with empty bit cells and room for the
+// word, so a phrase can be written down and converted with the table.
+
+// worksheetText is the worksheet page text, in the language of the list.
+type worksheetText struct {
+	Title, Intro                   string
+	KeyName, GeneratedOn           string
+	WordCount, Production, Yes, No string
+	Notes, Word                    string
+}
+
+func (t worksheetText) all() []string {
+	return []string{t.Title, t.Intro, t.KeyName, t.GeneratedOn, t.WordCount, t.Production, t.Yes, t.No, t.Notes, t.Word}
+}
+
+// latinFont is used for worksheet text that the core fonts cannot show, such
+// as Czech, when the list has no font of its own.
+const latinFont = "ofl/notosans/NotoSans[wdth,wght].ttf"
+
+// worksheetFont returns the font for the worksheet text: the list's own font
+// when it has one, nil (the core fonts) when the text fits cp1252, and the
+// Latin Unicode font otherwise.
+func worksheetFont(text worksheetText, wordFont []byte, fontDir string) ([]byte, error) {
+	if wordFont != nil {
+		return wordFont, nil
+	}
+	if fitsCoreFonts(text.all()...) {
+		return nil, nil
+	}
+	return loadFont(latinFont, fontDir)
+}
+
+const (
+	wsMargin       = 12.0
+	wsMaxWords     = 24
+	wsRowHeight    = 8.3
+	wsCellSize     = 6.5
+	wsGroupGap     = 2.0
+	wsNumberWidth  = 10.0
+	wsWordGap      = 6.0
+	wsFieldHeight  = 8.0
+	wsCheckboxSize = 3.5
+	wsNotesHeight  = 18.0
+)
+
+// wsRowColor shades every other numbered line so each line is easy to follow.
+var wsRowColor = [3]int{232, 241, 252}
+
+func (d *pdfDoc) writeWorksheet(totalWords int) {
+	t := d.text
+	d.worksheet = true
+	d.pdf.AddPage()
+
+	width := d.pageWidth - 2*wsMargin
+	right := d.pageWidth - wsMargin
+	y := wsMargin
+
+	d.pdf.SetTextColor(0, 0, 0)
+	d.setTextFont("B", 14)
+	d.pdf.SetXY(wsMargin, y)
+	d.pdf.CellFormat(width, 7, d.encodeText(t.Title), "", 0, "L", false, 0, "")
+	y += 7
+	d.setTextFont("", 8)
+	d.pdf.SetTextColor(90, 90, 90)
+	d.pdf.SetXY(wsMargin, y)
+	d.pdf.MultiCell(width, 4, d.encodeText(t.Intro), "", "L", false)
+	y = d.pdf.GetY() + 3
+
+	half := wsMargin + width/2
+	d.wsTextField(t.KeyName, wsMargin, y, half-4)
+	d.wsTextField(t.GeneratedOn, half+4, y, right)
+	y += wsFieldHeight + 2
+
+	x := d.wsLabel(t.WordCount, wsMargin, y)
+	for _, n := range []int{12, 15, 18, 21, 24} {
+		x = d.wsCheckbox(strconv.Itoa(n), x, y)
+	}
+	x = d.wsLabel(t.Production, max(half+4, x+4), y)
+	x = d.wsCheckbox(t.Yes, x, y)
+	d.wsCheckbox(t.No, x, y)
+	y += wsFieldHeight + 2
+
+	d.wsLabel(t.Notes, wsMargin, y)
+	y += 6
+	d.pdf.SetDrawColor(cellBorder[0], cellBorder[1], cellBorder[2])
+	d.pdf.SetLineWidth(0.2)
+	d.pdf.Rect(wsMargin, y, width, wsNotesHeight, "D")
+	y += wsNotesHeight + 5
+
+	d.wsRows(bits.Len(uint(totalWords-1)), y, right)
+}
+
+// wsRows draws the column header (bit values) and the numbered lines.
+func (d *pdfDoc) wsRows(bitCount int, y, right float64) {
+	cellsX := wsMargin + wsNumberWidth + 2
+	cellX := func(i int) float64 {
+		groups := (bitCount - 1 - i) / 4
+		return cellsX + float64(i)*wsCellSize + float64((bitCount-1)/4-groups)*wsGroupGap
+	}
+	wordX := cellX(bitCount-1) + wsCellSize + wsWordGap
+
+	d.pdf.SetTextColor(90, 90, 90)
+	d.pdf.SetFont("Helvetica", "", 6)
+	for i := 0; i < bitCount; i++ {
+		d.pdf.SetXY(cellX(i), y)
+		d.pdf.CellFormat(wsCellSize, 4, strconv.Itoa(1<<(bitCount-1-i)), "", 0, "C", false, 0, "")
+	}
+	d.setTextFont("B", 8)
+	d.pdf.SetXY(wordX, y)
+	d.pdf.CellFormat(right-wordX, 4, d.encodeText(d.text.Word), "", 0, "L", false, 0, "")
+	y += 5
+
+	for n := 1; n <= wsMaxWords; n++ {
+		if n%2 == 0 {
+			d.pdf.SetFillColor(wsRowColor[0], wsRowColor[1], wsRowColor[2])
+			d.pdf.Rect(wsMargin, y, right-wsMargin, wsRowHeight, "F")
+		}
+		cellY := y + (wsRowHeight-wsCellSize)/2
+
+		d.pdf.SetTextColor(0, 0, 0)
+		d.pdf.SetFont("Helvetica", "B", 10)
+		d.pdf.SetXY(wsMargin, cellY)
+		d.pdf.CellFormat(wsNumberWidth, wsCellSize, strconv.Itoa(n), "", 0, "R", false, 0, "")
+
+		d.pdf.SetDrawColor(cellBorder[0], cellBorder[1], cellBorder[2])
+		d.pdf.SetFillColor(255, 255, 255)
+		d.pdf.SetLineWidth(0.2)
+		for i := 0; i < bitCount; i++ {
+			d.pdf.Rect(cellX(i), cellY, wsCellSize, wsCellSize, "FD")
+		}
+
+		d.pdf.SetDrawColor(separatorColor[0], separatorColor[1], separatorColor[2])
+		d.pdf.Line(wordX, cellY+wsCellSize, right, cellY+wsCellSize)
+		y += wsRowHeight
+	}
+}
+
+// wsLabel writes a field label and returns the x position after it.
+func (d *pdfDoc) wsLabel(label string, x, y float64) float64 {
+	d.pdf.SetTextColor(0, 0, 0)
+	d.setTextFont("B", 9)
+	label = d.encodeText(label)
+	w := d.pdf.GetStringWidth(label) + 3
+	d.pdf.SetXY(x, y)
+	d.pdf.CellFormat(w, wsFieldHeight, label, "", 0, "L", false, 0, "")
+	return x + w
+}
+
+// wsTextField writes a label followed by a line to write on, up to right.
+func (d *pdfDoc) wsTextField(label string, x, y, right float64) {
+	x = d.wsLabel(label, x, y)
+	d.pdf.SetDrawColor(separatorColor[0], separatorColor[1], separatorColor[2])
+	d.pdf.SetLineWidth(0.2)
+	d.pdf.Line(x, y+wsFieldHeight-1.5, right, y+wsFieldHeight-1.5)
+}
+
+// wsCheckbox draws an empty box followed by its label and returns the x
+// position after it.
+func (d *pdfDoc) wsCheckbox(label string, x, y float64) float64 {
+	d.pdf.SetDrawColor(0, 0, 0)
+	d.pdf.SetLineWidth(0.2)
+	d.pdf.Rect(x, y+(wsFieldHeight-wsCheckboxSize)/2, wsCheckboxSize, wsCheckboxSize, "D")
+	d.pdf.SetTextColor(0, 0, 0)
+	d.setTextFont("", 9)
+	label = d.encodeText(label)
+	w := d.pdf.GetStringWidth(label) + 4
+	d.pdf.SetXY(x+wsCheckboxSize+1, y)
+	d.pdf.CellFormat(w, wsFieldHeight, label, "", 0, "L", false, 0, "")
+	return x + wsCheckboxSize + 1 + w
+}
+
+// setTextFont selects the worksheet text font. An embedded font has a single
+// style, so the style only applies to the core font.
+func (d *pdfDoc) setTextFont(style string, size float64) {
+	if d.textFont == "Helvetica" {
+		d.pdf.SetFont("Helvetica", style, size)
+		return
+	}
+	d.pdf.SetFont(d.textFont, "", size)
+}
+
+func (d *pdfDoc) encodeText(text string) string {
+	if d.textFont == "Helvetica" {
+		return d.tr(text)
+	}
+	return text
 }

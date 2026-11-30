@@ -2,24 +2,18 @@ package main
 
 import (
 	"bufio"
-	"flag"
 	"fmt"
-	"io"
-	"math/bits"
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
+	"github.com/spf13/cobra"
 	"golang.org/x/text/unicode/norm"
 )
 
 const (
 	listBaseURL = "https://raw.githubusercontent.com/bitcoin/bips/refs/heads/master/bip-0039/"
-	fontBaseURL = "https://raw.githubusercontent.com/google/fonts/5026800714d07231937d92eb4cceabf06e05d74e/"
-	siteDir     = "site"
-	fontDir     = ".cache/fonts"
 
 	// Every official BIP39 list has this many words.
 	wordCount = 2048
@@ -28,25 +22,48 @@ const (
 	maxBits = 12
 )
 
-func main() {
-	compact := flag.Bool("compact", false, "use smaller cells and fonts to fit the list in fewer pages")
-	flag.Parse()
+// options holds the command-line settings.
+type options struct {
+	outputDir string
+	fontDir   string
+	large     bool
+}
 
-	st := regularStyle
-	if *compact {
-		st = compactStyle
-	}
-	if err := run(st); err != nil {
-		fmt.Fprintln(os.Stderr, "error:", err)
+func main() {
+	if err := newRootCmd().Execute(); err != nil {
 		os.Exit(1)
 	}
 }
 
-func run(st pdfStyle) error {
-	if err := os.RemoveAll(siteDir); err != nil {
+func newRootCmd() *cobra.Command {
+	var opts options
+	cmd := &cobra.Command{
+		Use:          "bip39_table",
+		Short:        "Generate the BIP39 wordlists in binary as PDFs and a minimal site",
+		Long:         "Downloads the official BIP39 wordlists, writes one PDF per language with every index in binary, and an index.html that shows them.",
+		Args:         cobra.NoArgs,
+		SilenceUsage: true,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return run(opts)
+		},
+	}
+	flags := cmd.Flags()
+	flags.StringVarP(&opts.outputDir, "output", "o", "site", "directory for the PDFs and index.html; it is emptied first")
+	flags.StringVar(&opts.fontDir, "font-cache", ".cache/fonts", "directory where downloaded fonts are kept")
+	flags.BoolVar(&opts.large, "large", false, "use the larger layout (bigger cells and fonts, more pages) instead of the compact one")
+	return cmd
+}
+
+func run(opts options) error {
+	st := compactStyle
+	if opts.large {
+		st = largeStyle
+	}
+
+	if err := os.RemoveAll(opts.outputDir); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(siteDir, 0o755); err != nil {
+	if err := os.MkdirAll(opts.outputDir, 0o755); err != nil {
 		return err
 	}
 
@@ -64,19 +81,25 @@ func run(st pdfStyle) error {
 
 		var font []byte
 		if lang.Font != "" {
-			if font, err = loadFont(lang.Font); err != nil {
+			if font, err = loadFont(lang.Font, opts.fontDir); err != nil {
 				return fmt.Errorf("font for %s: %w", lang.Code, err)
 			}
 		}
 
-		pdfPath := filepath.Join(siteDir, lang.PDFFile())
-		if err := generatePDF(words, font, st, pdfPath); err != nil {
+		textFont, err := worksheetFont(lang.Worksheet, font, opts.fontDir)
+		if err != nil {
+			return fmt.Errorf("worksheet font for %s: %w", lang.Code, err)
+		}
+
+		pdfPath := filepath.Join(opts.outputDir, lang.PDFFile())
+		content := pdfContent{Words: words, WordFont: font, Worksheet: lang.Worksheet, TextFont: textFont}
+		if err := generatePDF(content, st, pdfPath); err != nil {
 			return fmt.Errorf("generating the %s PDF: %w", lang.Code, err)
 		}
 		fmt.Printf("PDF generated: %s (%d rows)\n", pdfPath, len(words))
 	}
 
-	indexPath := filepath.Join(siteDir, "index.html")
+	indexPath := filepath.Join(opts.outputDir, "index.html")
 	if err := writeIndex(indexPath); err != nil {
 		return fmt.Errorf("writing %s: %w", indexPath, err)
 	}
@@ -110,55 +133,4 @@ func downloadList(url string) ([]string, error) {
 		words[0] = strings.TrimPrefix(words[0], "\ufeff")
 	}
 	return words, nil
-}
-
-// loadFont returns a font from the Google Fonts repository, keeping a copy in
-// fontDir so later builds do not download it again.
-func loadFont(path string) ([]byte, error) {
-	cached := filepath.Join(fontDir, filepath.Base(path))
-	if data, err := os.ReadFile(cached); err == nil {
-		return data, nil
-	}
-
-	url := fontBaseURL + strings.NewReplacer("[", "%5B", "]", "%5D").Replace(path)
-	resp, err := http.Get(url)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %s", resp.Status)
-	}
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-
-	if err := os.MkdirAll(fontDir, 0o755); err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(cached, data, 0o644); err != nil {
-		return nil, err
-	}
-	return data, nil
-}
-
-// bitWidth returns how many bits every row uses: the bits of the largest index
-// (the last number), rounded up to a multiple of 4.
-func bitWidth(totalRows int) int {
-	n := bits.Len(uint(totalRows - 1))
-	if n == 0 {
-		n = 1
-	}
-	return (n + 3) / 4 * 4
-}
-
-// binaryWithPadding returns the number in binary, padded with leading zeros up
-// to the given width.
-func binaryWithPadding(n int, width int) string {
-	s := strconv.FormatInt(int64(n), 2)
-	if len(s) < width {
-		s = strings.Repeat("0", width-len(s)) + s
-	}
-	return s
 }
