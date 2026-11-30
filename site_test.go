@@ -33,10 +33,17 @@ func TestWriteIndex(t *testing.T) {
 
 func TestGeneratePDFCoreFont(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "list.pdf")
-	if err := generatePDF([]string{"ábaco", "abdomen", "abeja"}, nil, path); err != nil {
+	if err := generatePDF([]string{"ábaco", "abdomen", "abeja"}, nil, regularStyle, path); err != nil {
 		t.Fatal(err)
 	}
-	if err := generatePDF([]string{"あいこくしん"}, nil, path); err == nil {
+	if err := generatePDF([]string{"あいこくしん"}, nil, regularStyle, path); err == nil {
 		t.Error("expected an error for words outside cp1252 without a font")
+	}
+}
+
+func TestGeneratePDFCompact(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "list.pdf")
+	if err := generatePDF([]string{"abandon", "ability", "able"}, nil, compactStyle, path); err != nil {
+		t.Fatal(err)
 	}
 }

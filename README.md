@@ -23,6 +23,8 @@ Latin-script lists use the PDF core fonts. Japanese, Korean and Chinese use Noto
 - `pdf.go` — PDF layout and drawing.
 - `site.go` — writes `index.html`.
 
+`go run . -compact` uses smaller cells, fonts and margins so each list fits in fewer pages.
+
 ## Preview
 
 ```bash

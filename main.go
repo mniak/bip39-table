@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"flag"
 	"fmt"
 	"io"
 	"math/bits"
@@ -28,13 +29,20 @@ const (
 )
 
 func main() {
-	if err := run(); err != nil {
+	compact := flag.Bool("compact", false, "use smaller cells and fonts to fit the list in fewer pages")
+	flag.Parse()
+
+	st := regularStyle
+	if *compact {
+		st = compactStyle
+	}
+	if err := run(st); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
+func run(st pdfStyle) error {
 	if err := os.RemoveAll(siteDir); err != nil {
 		return err
 	}
@@ -62,7 +70,7 @@ func run() error {
 		}
 
 		pdfPath := filepath.Join(siteDir, lang.PDFFile())
-		if err := generatePDF(words, font, pdfPath); err != nil {
+		if err := generatePDF(words, font, st, pdfPath); err != nil {
 			return fmt.Errorf("generating the %s PDF: %w", lang.Code, err)
 		}
 		fmt.Printf("PDF generated: %s (%d rows)\n", pdfPath, len(words))
