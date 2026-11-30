@@ -1,36 +1,42 @@
 package main
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
-	"reflect"
+	"strings"
 	"testing"
 )
 
-func TestWriteSiteData(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "ja.json")
-	words := []string{"あいこくしん", "あいさつ", "あいだ"}
-	if err := writeSiteData(words, "japanese.txt", path); err != nil {
+func TestWriteIndex(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "index.html")
+	if err := writeIndex(path); err != nil {
 		t.Fatal(err)
 	}
-	encoded, err := os.ReadFile(path)
+	page, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var data siteData
-	if err := json.Unmarshal(encoded, &data); err != nil {
+	html := string(page)
+	for _, lang := range languages {
+		link := `<a href="` + lang.PDFFile() + `" target="viewer"`
+		if !strings.Contains(html, link) || !strings.Contains(html, ">"+lang.Name+"</a>") {
+			t.Errorf("missing link for %s", lang.Code)
+		}
+	}
+	if !strings.Contains(html, `<iframe name="viewer" title="BIP39 wordlist PDF" src="bip39_english.pdf">`) {
+		t.Error("missing PDF viewer")
+	}
+	if strings.Contains(html, "<script") {
+		t.Error("the page must not use scripts")
+	}
+}
+
+func TestGeneratePDFCoreFont(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "list.pdf")
+	if err := generatePDF([]string{"ábaco", "abdomen", "abeja"}, nil, path); err != nil {
 		t.Fatal(err)
 	}
-	if data.Source != "japanese.txt" || data.Total != len(words) || data.Bits != 4 {
-		t.Fatalf("unexpected metadata: source=%q total=%d bits=%d", data.Source, data.Total, data.Bits)
-	}
-	if !reflect.DeepEqual(data.Weights, [][]int{{8, 4, 2, 1}}) || !reflect.DeepEqual(data.Constant, []string{"0", "0", "", ""}) {
-		t.Fatalf("unexpected bit metadata: weights=%v constant=%v", data.Weights, data.Constant)
-	}
-	for i, word := range words {
-		if data.Rows[i].Number != i || data.Rows[i].Word != word || data.Rows[i].Binary != binaryWithPadding(i, 4) {
-			t.Errorf("row %d = %+v", i, data.Rows[i])
-		}
+	if err := generatePDF([]string{"あいこくしん"}, nil, path); err == nil {
+		t.Error("expected an error for words outside cp1252 without a font")
 	}
 }

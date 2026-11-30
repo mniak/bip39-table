@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/go-pdf/fpdf"
+	"golang.org/x/text/encoding/charmap"
 )
 
 // PDF generation.
@@ -72,12 +73,18 @@ type pdfDoc struct {
 	lay       layout
 	pageWidth float64
 
+	// wordFont is the family used for words; it is Courier unless the list
+	// needs an embedded Unicode font.
+	wordFont string
+
 	pageStart   int    // index of the first word on the current page
 	first, last string // first and last word on the current page
 }
 
-func generatePDF(words []string, file string) error {
-	doc, err := newPDFDoc(words)
+// generatePDF writes the list to file. font is a TrueType font for words that
+// the core fonts cannot show; when it is nil, words are written in Courier.
+func generatePDF(words []string, font []byte, file string) error {
+	doc, err := newPDFDoc(words, font)
 	if err != nil {
 		return err
 	}
@@ -85,17 +92,32 @@ func generatePDF(words []string, file string) error {
 	return doc.pdf.OutputFileAndClose(file)
 }
 
-func newPDFDoc(words []string) (*pdfDoc, error) {
+func newPDFDoc(words []string, font []byte) (*pdfDoc, error) {
 	pdf := fpdf.New("P", "mm", "A4", "")
 	doc := &pdfDoc{
-		pdf: pdf,
-		tr:  pdf.UnicodeTranslatorFromDescriptor(""),
+		pdf:      pdf,
+		tr:       pdf.UnicodeTranslatorFromDescriptor(""),
+		wordFont: "Courier",
+	}
+	if font != nil {
+		pdf.AddUTF8FontFromBytes("Word", "", font)
+		if err := pdf.Error(); err != nil {
+			return nil, fmt.Errorf("loading the font: %w", err)
+		}
+		doc.wordFont = "Word"
+	} else {
+		encoder := charmap.Windows1252.NewEncoder()
+		for _, word := range words {
+			if _, err := encoder.String(word); err != nil {
+				return nil, fmt.Errorf("%q cannot be written with the core fonts; set a font for this language", word)
+			}
+		}
 	}
 
 	pdf.SetMargins(sideMargin, contentTop, sideMargin)
 	pdf.SetAutoPageBreak(false, 0)
 
-	doc.lay = computeLayout(pdf, doc.tr, words)
+	doc.lay = doc.computeLayout(words)
 	if doc.lay.columns < 2 {
 		return nil, fmt.Errorf("the layout fits only %d column(s) per page; at least 2 are required", doc.lay.columns)
 	}
@@ -107,12 +129,16 @@ func newPDFDoc(words []string) (*pdfDoc, error) {
 
 // computeLayout measures the longest word and works out how many columns and
 // rows fit on a page.
-func computeLayout(pdf *fpdf.Fpdf, tr func(string) string, words []string) layout {
+func (d *pdfDoc) computeLayout(words []string) layout {
+	pdf := d.pdf
 	lay := layout{bits: bitWidth(len(words))}
 
-	pdf.SetFont("Courier", "", wordFontSize)
+	pdf.SetFont("Courier", "B", headerFontSize)
+	lay.wordWidth = pdf.GetStringWidth("Word")
+
+	pdf.SetFont(d.wordFont, "", wordFontSize)
 	for _, word := range words {
-		lay.wordWidth = max(lay.wordWidth, pdf.GetStringWidth(tr(word)))
+		lay.wordWidth = max(lay.wordWidth, pdf.GetStringWidth(d.word(word)))
 	}
 	lay.entryWidth = binaryWidth(lay.bits) + wordGap + lay.wordWidth
 
@@ -167,9 +193,13 @@ func (d *pdfDoc) writeHeader() {
 	d.pdf.SetXY(sideMargin, titleY)
 	d.pdf.CellFormat(0, titleHeight, d.tr("BIP39 wordlist"), "", 0, "L", false, 0, "")
 
-	d.pdf.SetFont("Courier", "B", metaFontSize)
+	if d.wordFont == "Courier" {
+		d.pdf.SetFont("Courier", "B", metaFontSize)
+	} else {
+		d.pdf.SetFont(d.wordFont, "", metaFontSize)
+	}
 	d.pdf.SetXY(sideMargin, titleY)
-	d.pdf.CellFormat(0, titleHeight, d.tr(fmt.Sprintf("First: %s   |   Last: %s", d.first, d.last)), "", 0, "R", false, 0, "")
+	d.pdf.CellFormat(0, titleHeight, d.word(fmt.Sprintf("First: %s   |   Last: %s", d.first, d.last)), "", 0, "R", false, 0, "")
 
 	d.writeColumnLabels()
 
@@ -225,10 +255,19 @@ func (d *pdfDoc) writeBit(x, y float64, digit rune) {
 
 // writeWord draws the word to the right of the binary.
 func (d *pdfDoc) writeWord(x, y float64, word string) {
-	d.pdf.SetFont("Courier", "", wordFontSize)
+	d.pdf.SetFont(d.wordFont, "", wordFontSize)
 	d.pdf.SetTextColor(0, 0, 0)
 	d.pdf.SetXY(x+binaryWidth(d.lay.bits)+wordGap, y)
-	d.pdf.CellFormat(d.lay.wordWidth, rowHeight, d.tr(word), "", 0, "L", false, 0, "")
+	d.pdf.CellFormat(d.lay.wordWidth, rowHeight, d.word(word), "", 0, "L", false, 0, "")
+}
+
+// word encodes text for the word font: core fonts need cp1252, while an
+// embedded Unicode font takes UTF-8 as is.
+func (d *pdfDoc) word(text string) string {
+	if d.wordFont == "Courier" {
+		return d.tr(text)
+	}
+	return text
 }
 
 // columnX returns the left edge of a column.

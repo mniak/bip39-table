@@ -3,18 +3,22 @@ package main
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"math/bits"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 const (
 	listBaseURL = "https://raw.githubusercontent.com/bitcoin/bips/refs/heads/master/bip-0039/"
-	pdfFile     = "bip39_english.pdf"
-	hugoDir     = "hugo"
+	fontBaseURL = "https://raw.githubusercontent.com/google/fonts/5026800714d07231937d92eb4cceabf06e05d74e/"
+	siteDir     = "site"
+	fontDir     = ".cache/fonts"
 
 	// Every official BIP39 list has this many words.
 	wordCount = 2048
@@ -24,65 +28,56 @@ const (
 )
 
 func main() {
-	dataDir := filepath.Join(hugoDir, "data", "wordlists")
-	staticDir := filepath.Join(hugoDir, "static")
-	for _, dir := range []string{dataDir, staticDir} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			fmt.Fprintf(os.Stderr, "error creating %s: %v\n", dir, err)
-			os.Exit(1)
-		}
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	if err := os.RemoveAll(siteDir); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(siteDir, 0o755); err != nil {
+		return err
 	}
 
-	var englishWords []string
 	for _, lang := range languages {
-		url := listBaseURL + lang.File + ".txt"
-		words, err := downloadList(url)
+		words, err := downloadList(listBaseURL + lang.File + ".txt")
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "error downloading %s: %v\n", lang.File, err)
-			os.Exit(1)
+			return fmt.Errorf("downloading %s: %w", lang.File, err)
 		}
 		if len(words) != wordCount {
-			fmt.Fprintf(os.Stderr, "%s: expected %d words, got %d\n", lang.File, wordCount, len(words))
-			os.Exit(1)
+			return fmt.Errorf("%s: expected %d words, got %d", lang.File, wordCount, len(words))
 		}
 		if len(words) > 1<<maxBits {
-			fmt.Fprintf(os.Stderr, "%s: %d words, more than supported (%d)\n", lang.File, len(words), 1<<maxBits)
-			os.Exit(1)
-		}
-		if lang.Code == "en" {
-			englishWords = words
+			return fmt.Errorf("%s: %d words, more than supported (%d)", lang.File, len(words), 1<<maxBits)
 		}
 
-		dataPath := filepath.Join(dataDir, lang.Code+".json")
-		if err := writeSiteData(words, lang.File+".txt", dataPath); err != nil {
-			fmt.Fprintf(os.Stderr, "error generating the data for %s: %v\n", lang.Code, err)
-			os.Exit(1)
+		var font []byte
+		if lang.Font != "" {
+			if font, err = loadFont(lang.Font); err != nil {
+				return fmt.Errorf("font for %s: %w", lang.Code, err)
+			}
 		}
-		fmt.Printf("Site data: %s (%d words)\n", dataPath, len(words))
+
+		pdfPath := filepath.Join(siteDir, lang.PDFFile())
+		if err := generatePDF(words, font, pdfPath); err != nil {
+			return fmt.Errorf("generating the %s PDF: %w", lang.Code, err)
+		}
+		fmt.Printf("PDF generated: %s (%d rows)\n", pdfPath, len(words))
 	}
 
-	if len(englishWords) == 0 {
-		fmt.Fprintln(os.Stderr, "error: the English word list was not loaded")
-		os.Exit(1)
+	indexPath := filepath.Join(siteDir, "index.html")
+	if err := writeIndex(indexPath); err != nil {
+		return fmt.Errorf("writing %s: %w", indexPath, err)
 	}
-
-	// The PDF uses the core fonts, so it stays English-only. It is also cheap to
-	// print: white background and white zero cells.
-	pdfPath := filepath.Join(staticDir, pdfFile)
-	if err := generatePDF(englishWords, pdfPath); err != nil {
-		fmt.Fprintln(os.Stderr, "error generating the PDF:", err)
-		os.Exit(1)
-	}
-	fmt.Printf("PDF generated: %s (%d rows)\n", pdfPath, len(englishWords))
-
-	if err := buildSite(hugoDir); err != nil {
-		fmt.Fprintln(os.Stderr, "error building the site:", err)
-		os.Exit(1)
-	}
-	fmt.Println("Site generated: site/index.html")
+	fmt.Println("Site generated:", indexPath)
+	return nil
 }
 
 // downloadList reads the word list; each line is a word and numbering starts at 0.
+// Words are normalized to NFC because some lists use decomposed accents.
 func downloadList(url string) ([]string, error) {
 	resp, err := http.Get(url)
 	if err != nil {
@@ -97,7 +92,7 @@ func downloadList(url string) ([]string, error) {
 	var words []string
 	scanner := bufio.NewScanner(resp.Body)
 	for scanner.Scan() {
-		words = append(words, strings.TrimSpace(scanner.Text()))
+		words = append(words, norm.NFC.String(strings.TrimSpace(scanner.Text())))
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, err
@@ -107,6 +102,37 @@ func downloadList(url string) ([]string, error) {
 		words[0] = strings.TrimPrefix(words[0], "\ufeff")
 	}
 	return words, nil
+}
+
+// loadFont returns a font from the Google Fonts repository, keeping a copy in
+// fontDir so later builds do not download it again.
+func loadFont(path string) ([]byte, error) {
+	cached := filepath.Join(fontDir, filepath.Base(path))
+	if data, err := os.ReadFile(cached); err == nil {
+		return data, nil
+	}
+
+	url := fontBaseURL + strings.NewReplacer("[", "%5B", "]", "%5D").Replace(path)
+	resp, err := http.Get(url)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("HTTP %s", resp.Status)
+	}
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := os.MkdirAll(fontDir, 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(cached, data, 0o644); err != nil {
+		return nil, err
+	}
+	return data, nil
 }
 
 // bitWidth returns how many bits every row uses: the bits of the largest index
