@@ -147,8 +147,7 @@ td.bin { white-space: nowrap; }
   outline-offset: 3px;
 }
 
-.word-dialog,
-.bit-dialog {
+.word-dialog {
   max-width: calc(100% - 2rem);
   max-height: calc(100% - 2rem);
   padding: 0;
@@ -159,8 +158,7 @@ td.bin { white-space: nowrap; }
   box-shadow: 0 1rem 3rem rgba(26, 34, 51, 0.35);
 }
 
-.word-dialog::backdrop,
-.bit-dialog::backdrop { background: rgba(26, 34, 51, 0.7); }
+.word-dialog::backdrop { background: rgba(26, 34, 51, 0.7); }
 
 .dialog-content { position: relative; padding: 3rem 1rem 2rem; text-align: center; }
 
@@ -176,8 +174,7 @@ td.bin { white-space: nowrap; }
   cursor: pointer;
 }
 
-#dialog-word,
-#bit-dialog-word {
+#dialog-word {
   margin: 0 0 1.2rem;
   font-family: var(--font);
   font-size: clamp(1.5rem, 7vw, 3rem);
@@ -185,23 +182,36 @@ td.bin { white-space: nowrap; }
 }
 
 .dialog-binary,
-.dialog-weights,
 .bit-picker {
   font-size: clamp(1.1rem, 6vw, 2.5rem);
   white-space: nowrap;
 }
 
 .dialog-binary > [aria-hidden="true"],
-.dialog-weights,
 .bit-picker { display: flex; justify-content: center; }
 
-/* The column values sit above the bits, in cells of the same size, so each
-   number is centred over its bit. The bit picker works the same way, with
-   buttons in place of the numbers. */
-.dialog-weights,
+/* Small horizontal numbers, centred in cells matching the bits below. */
 .bit-picker { margin-bottom: 0.3rem; }
-.dialog-weights .bit { font-weight: 400; }
-.dialog-weights .bit > span { font-size: 0.4em; }
+.bit-picker .bit-head {
+  align-items: center;
+  width: 1.35em;
+  height: 1.35em;
+  border-radius: 2px;
+}
+.bit-picker .bit-head > span {
+  width: auto;
+  height: auto;
+  padding: 0;
+  font-size: 0.4em;
+  writing-mode: horizontal-tb;
+  transform: none;
+}
+.bit-picker .bit-head:not(.is-static):hover > span { background: none; }
+.bit-picker .bit-head[data-state="1"] { background: var(--bit1); color: var(--bit1-fg); }
+.bit-picker .bit-head[data-state="0"] { background: var(--bit0); color: var(--bit0-fg); }
+.bit-picker .bit-head[data-state] > span { background: none; color: inherit; }
+.bit-picker .bit-head.is-static { opacity: 0.4; }
+.bit-picker .bit-head.is-static > span { opacity: 1; }
 
 .group { display: inline-flex; gap: 2px; }
 
@@ -252,20 +262,18 @@ footer {
   .bit { width: 1.15em; height: 1.15em; }
   .dialog-content { padding-inline: 0.5rem; }
   .dialog-binary .group,
-  .dialog-weights .group,
   .bit-picker .group { gap: 1px; }
   .dialog-binary .group + .group,
-  .dialog-weights .group + .group,
   .bit-picker .group + .group { margin-left: 0.25em; }
   /* Keeps the picker columns the same width as the bit cells below. */
-  .bit-picker .bit-head { width: 1.15em; }
+  .bit-picker .bit-head { width: 1.15em; height: 1.15em; }
   th.word,
   td.word { padding-left: 0.6rem; }
 }
 
 @media print {
   body { padding: 0; }
-  footer, .word-dialog, .bit-dialog { display: none; }
+  footer, .word-dialog { display: none; }
   thead { display: table-header-group; }
   thead th { position: static; box-shadow: none; border-bottom: 1px solid var(--line); }
   tr { break-inside: avoid; }

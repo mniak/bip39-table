@@ -31,9 +31,5 @@
     {{ $script := . | minify | fingerprint }}
     <script src="{{ $script.RelPermalink }}" integrity="{{ $script.Data.Integrity }}" defer></script>
   {{ end }}
-  {{ with resources.Get "js/bit-dialog.js" }}
-    {{ $script := . | minify | fingerprint }}
-    <script src="{{ $script.RelPermalink }}" integrity="{{ $script.Data.Integrity }}" defer></script>
-  {{ end }}
 </body>
 </html>

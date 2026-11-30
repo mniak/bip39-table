@@ -33,27 +33,11 @@
   <dialog class="word-dialog" aria-labelledby="dialog-word" aria-describedby="dialog-binary">
     <div class="dialog-content">
       <button type="button" class="dialog-close" aria-label="Close">×</button>
-      <h2 id="dialog-word"></h2>
-      <div class="dialog-weights" aria-hidden="true">
-        {{ range hugo.Data.words.weights }}
-        <span class="group">
-          {{ range . }}
-          <span class="bit"><span>{{ . }}</span></span>
-          {{ end }}
-        </span>
-        {{ end }}
-      </div>
-      <div id="dialog-binary" class="dialog-binary"></div>
-    </div>
-  </dialog>
-  <dialog class="bit-dialog" aria-labelledby="bit-dialog-word" aria-describedby="bit-dialog-binary">
-    <div class="dialog-content">
-      <button type="button" class="dialog-close" aria-label="Close">×</button>
-      <div class="bit-picker">
+      <h2 id="dialog-word" aria-live="polite"></h2>
+      <div class="bit-picker" role="group" aria-label="Select bits to choose a word">
         {{ partial "bit-heads.html" . }}
       </div>
-      <h2 id="bit-dialog-word"></h2>
-      <div id="bit-dialog-binary" class="dialog-binary"></div>
+      <div id="dialog-binary" class="dialog-binary"></div>
     </div>
   </dialog>
 {{ end }}
