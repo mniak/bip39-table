@@ -25,8 +25,15 @@ import (
 // fonts for non-Latin lists are downloaded from.
 const fontBaseURL = "https://raw.githubusercontent.com/google/fonts/5026800714d07231937d92eb4cceabf06e05d74e/"
 
+// siteURL is printed in the footer of every page.
+const siteURL = "https://bip39.mniak.dev"
+
+// footerOffset is the distance from the bottom edge of the page to the footer.
+const footerOffset = 3.0
+
 // pdfStyle holds the page geometry (millimetres, A4 portrait) and font sizes.
 type pdfStyle struct {
+	// bottomMargin leaves room for the footer below the list.
 	sideMargin, bottomMargin float64
 
 	// Header positions, measured from the top of the page.
@@ -39,41 +46,35 @@ type pdfStyle struct {
 	wordGap                        float64 // space between the binary and the word
 	columnGap                      float64 // space between word columns
 
-	titleFontSize, metaFontSize, headerFontSize, bitFontSize, wordFontSize float64
+	titleFontSize, metaFontSize, headerFontSize, wordFontSize float64
 }
 
 var (
 	largeStyle = pdfStyle{
-		sideMargin: 8, bottomMargin: 8,
+		sideMargin: 8, bottomMargin: 10,
 		titleY: 6, titleHeight: 6,
 		columnsY: 13, headerHeight: 4,
 		ruleY: 18, contentTop: 19,
 		rowHeight: 4.5, cellWidth: 4.5, groupGap: 1.5,
 		wordGap: 2.5, columnGap: 8,
-		titleFontSize: 12, metaFontSize: 9, headerFontSize: 8, bitFontSize: 9, wordFontSize: 10,
+		titleFontSize: 12, metaFontSize: 9, headerFontSize: 8, wordFontSize: 10,
 	}
 
 	// compactStyle shrinks cells, fonts and margins to use as few pages as possible.
 	compactStyle = pdfStyle{
-		sideMargin: 6, bottomMargin: 6,
+		sideMargin: 6, bottomMargin: 8,
 		titleY: 4, titleHeight: 4,
 		columnsY: 8.5, headerHeight: 3,
 		ruleY: 12, contentTop: 12.5,
 		rowHeight: 2.5, cellWidth: 2.5, groupGap: 0.8,
 		wordGap: 1, columnGap: 4,
-		titleFontSize: 9, metaFontSize: 7, headerFontSize: 6, bitFontSize: 6, wordFontSize: 7,
+		titleFontSize: 9, metaFontSize: 7, headerFontSize: 6, wordFontSize: 7,
 	}
 )
 
-// bitStyle is the background and text colour used for a binary digit.
-type bitStyle struct {
-	background [3]int
-	text       [3]int
-}
-
 var (
-	styleZero = bitStyle{background: [3]int{255, 255, 255}, text: [3]int{25, 25, 25}}
-	styleOne  = bitStyle{background: [3]int{25, 25, 25}, text: [3]int{255, 255, 255}}
+	// dotColor draws the bit dots: filled for 1, outlined for 0.
+	dotColor = [3]int{25, 25, 25}
 
 	// cellBorder keeps the grid visible on white paper without filling the
 	// cells with ink.
@@ -82,6 +83,10 @@ var (
 	// separatorColor is a mid grey: enough to split the entries without
 	// competing with the bits.
 	separatorColor = [3]int{150, 150, 150}
+
+	// rowShade is the light blue behind every other row, in the table and in
+	// the worksheet, so each row is easy to follow.
+	rowShade = [3]int{232, 241, 252}
 )
 
 // layout holds the measurements computed from the word list.
@@ -106,6 +111,7 @@ type pdfDoc struct {
 	wordFont string
 
 	pageStart   int    // index of the first word on the current page
+	pageColumns int    // columns with words on the current page
 	first, last string // first and last word on the current page
 	worksheet   bool   // the worksheet page has its own header
 
@@ -169,6 +175,8 @@ func newPDFDoc(c pdfContent, st pdfStyle) (*pdfDoc, error) {
 	}
 	doc.pageWidth, _ = pdf.GetPageSize()
 	pdf.SetHeaderFunc(doc.writeHeader)
+	pdf.SetFooterFunc(doc.writeFooter)
+	pdf.AliasNbPages("")
 
 	return doc, nil
 }
@@ -202,7 +210,7 @@ func (d *pdfDoc) writePages(words []string) {
 	perPage := d.lay.columns * d.lay.rows
 	for start := 0; start < len(words); start += perPage {
 		end := min(start+perPage, len(words))
-		d.startPage(start, words[start], words[end-1])
+		d.startPage(start, end, words[start], words[end-1])
 		for number := start; number < end; number++ {
 			d.writeRow(number, words[number])
 		}
@@ -210,8 +218,9 @@ func (d *pdfDoc) writePages(words []string) {
 }
 
 // startPage adds a page and records the words shown in its header.
-func (d *pdfDoc) startPage(start int, first, last string) {
+func (d *pdfDoc) startPage(start, end int, first, last string) {
 	d.pageStart = start
+	d.pageColumns = (end - start + d.lay.rows - 1) / d.lay.rows
 	d.first, d.last = first, last
 	d.pdf.AddPage()
 }
@@ -226,7 +235,11 @@ func (d *pdfDoc) writeRow(number int, word string) {
 	x := d.columnX(column)
 	y := d.st.contentTop + float64(row)*d.st.rowHeight
 
-	d.writeBinary(x, y, number)
+	if row%2 == 1 {
+		d.pdf.SetFillColor(rowShade[0], rowShade[1], rowShade[2])
+		d.pdf.Rect(x, y, d.lay.entryWidth, d.st.rowHeight, "F")
+	}
+	d.writeBinary(x, y, number, row%2 == 1)
 	d.writeWord(x, y, word)
 }
 
@@ -259,13 +272,34 @@ func (d *pdfDoc) writeHeader() {
 	d.writeColumnSeparators()
 }
 
+// writeFooter writes the site address and the page number at the bottom of
+// every page, including the worksheet.
+func (d *pdfDoc) writeFooter() {
+	const height = 3.0
+	margin := d.st.sideMargin
+	if d.worksheet {
+		margin = wsMargin
+	}
+	_, pageHeight := d.pdf.GetPageSize()
+	y := pageHeight - footerOffset - height
+	d.pdf.SetFont("Helvetica", "", 7)
+	d.pdf.SetTextColor(120, 120, 120)
+
+	d.pdf.SetXY(margin, y)
+	d.pdf.CellFormat(d.pdf.GetStringWidth(siteURL), height, siteURL, "", 0, "L", false, 0, siteURL)
+
+	page := fmt.Sprintf("%d / {nb}", d.pdf.PageNo())
+	d.pdf.SetXY(margin, y)
+	d.pdf.CellFormat(d.pageWidth-2*margin, height, page, "", 0, "R", false, 0, "")
+}
+
 // writeColumnSeparators draws a vertical rule between entries, so each binary
 // column is clearly paired with the word column to its right.
 func (d *pdfDoc) writeColumnSeparators() {
 	bottom := d.st.contentTop + float64(d.lay.rows)*d.st.rowHeight
 	d.pdf.SetDrawColor(separatorColor[0], separatorColor[1], separatorColor[2])
 	d.pdf.SetLineWidth(0.15)
-	for column := 1; column < d.lay.columns; column++ {
+	for column := 1; column < d.pageColumns; column++ {
 		x := d.columnX(column) - d.st.columnGap/2
 		d.pdf.Line(x, d.st.columnsY, x, bottom)
 	}
@@ -274,7 +308,7 @@ func (d *pdfDoc) writeColumnSeparators() {
 // writeColumnLabels writes "Binary" and "Word" above each column.
 func (d *pdfDoc) writeColumnLabels() {
 	d.pdf.SetFont("Courier", "B", d.st.headerFontSize)
-	for column := 0; column < d.lay.columns; column++ {
+	for column := 0; column < d.pageColumns; column++ {
 		x := d.columnX(column)
 		d.pdf.SetXY(x, d.st.columnsY)
 		d.pdf.CellFormat(d.binaryWidth(d.lay.bits), d.st.headerHeight, d.tr("Binary"), "", 0, "L", false, 0, "")
@@ -283,37 +317,54 @@ func (d *pdfDoc) writeColumnLabels() {
 	}
 }
 
-// writeBinary draws the number as padded binary, grouping the digits in fours.
-func (d *pdfDoc) writeBinary(x, y float64, number int) {
+// writeBinary draws the number as dots, grouped in fours from the right
+// (2048 words give 3 + 4 + 4). Each group is a single box with no grid inside.
+func (d *pdfDoc) writeBinary(x, y float64, number int, shaded bool) {
 	digits := binaryWithPadding(number, d.lay.bits)
 
-	d.pdf.SetFont("Courier", "B", d.st.bitFontSize)
-	// Light grey borders keep the grid visible on white paper with little ink.
+	background := [3]int{255, 255, 255}
+	if shaded {
+		background = rowShade
+	}
 	d.pdf.SetDrawColor(cellBorder[0], cellBorder[1], cellBorder[2])
 	d.pdf.SetLineWidth(0.2)
+	d.pdf.SetFillColor(background[0], background[1], background[2])
+	for start := 0; start < len(digits); {
+		size := bitGroupSize(len(digits), start)
+		d.pdf.Rect(d.bitX(x, start), y, float64(size)*d.st.cellWidth, d.st.rowHeight, "FD")
+		start += size
+	}
 
 	for i, digit := range digits {
-		if i > 0 && i%4 == 0 {
-			x += d.st.groupGap
-		}
-		d.writeBit(x, y, digit)
-		x += d.st.cellWidth
+		d.writeBit(d.bitX(x, i), y, digit)
 	}
 }
 
-// writeBit draws a single binary digit in a coloured cell.
-func (d *pdfDoc) writeBit(x, y float64, digit rune) {
-	style := styleZero
-	if digit == '1' {
-		style = styleOne
+// bitGroupSize is the size of the group of bits that starts at index start.
+func bitGroupSize(total, start int) int {
+	if start == 0 && total%4 != 0 {
+		return total % 4
 	}
+	return 4
+}
 
-	d.pdf.SetFillColor(style.background[0], style.background[1], style.background[2])
-	d.pdf.Rect(x, y, d.st.cellWidth, d.st.rowHeight, "FD")
+// bitX is the left edge of bit i, counting the gaps between groups.
+func (d *pdfDoc) bitX(x float64, i int) float64 {
+	gaps := (i + (4-d.lay.bits%4)%4) / 4
+	return x + float64(i)*d.st.cellWidth + float64(gaps)*d.st.groupGap
+}
 
-	d.pdf.SetTextColor(style.text[0], style.text[1], style.text[2])
-	d.pdf.SetXY(x, y)
-	d.pdf.CellFormat(d.st.cellWidth, d.st.rowHeight, string(digit), "", 0, "C", false, 0, "")
+// writeBit draws a single binary digit as a dot: black for 1, white for 0.
+func (d *pdfDoc) writeBit(x, y float64, digit rune) {
+	fill := [3]int{255, 255, 255}
+	if digit == '1' {
+		fill = dotColor
+	}
+	radius := min(d.st.cellWidth, d.st.rowHeight) * 0.32
+	d.pdf.SetDrawColor(dotColor[0], dotColor[1], dotColor[2])
+	d.pdf.SetLineWidth(radius * 0.18)
+	d.pdf.SetFillColor(fill[0], fill[1], fill[2])
+	d.pdf.Circle(x+d.st.cellWidth/2, y+d.st.rowHeight/2, radius, "FD")
 }
 
 // writeWord draws the word to the right of the binary.
@@ -340,7 +391,7 @@ func (d *pdfDoc) columnX(column int) float64 {
 
 // binaryWidth is the width of the binary area: cells plus the gaps between groups of 4.
 func (d *pdfDoc) binaryWidth(bits int) float64 {
-	return float64(bits)*d.st.cellWidth + float64(bits/4-1)*d.st.groupGap
+	return float64(bits)*d.st.cellWidth + float64((bits+3)/4-1)*d.st.groupGap
 }
 
 // loadFont returns a font from the Google Fonts repository, keeping a copy in
@@ -387,13 +438,9 @@ func fitsCoreFonts(texts ...string) bool {
 }
 
 // bitWidth returns how many bits every row uses: the bits of the largest index
-// (the last number), rounded up to a multiple of 4.
+// (the last number).
 func bitWidth(totalRows int) int {
-	n := bits.Len(uint(totalRows - 1))
-	if n == 0 {
-		n = 1
-	}
-	return (n + 3) / 4 * 4
+	return max(bits.Len(uint(totalRows-1)), 1)
 }
 
 // binaryWithPadding returns the number in binary, padded with leading zeros up
@@ -451,9 +498,6 @@ const (
 	wsCheckboxSize = 3.5
 	wsNotesHeight  = 18.0
 )
-
-// wsRowColor shades every other numbered line so each line is easy to follow.
-var wsRowColor = [3]int{232, 241, 252}
 
 func (d *pdfDoc) writeWorksheet(totalWords int) {
 	t := d.text
@@ -521,7 +565,7 @@ func (d *pdfDoc) wsRows(bitCount int, y, right float64) {
 
 	for n := 1; n <= wsMaxWords; n++ {
 		if n%2 == 0 {
-			d.pdf.SetFillColor(wsRowColor[0], wsRowColor[1], wsRowColor[2])
+			d.pdf.SetFillColor(rowShade[0], rowShade[1], rowShade[2])
 			d.pdf.Rect(wsMargin, y, right-wsMargin, wsRowHeight, "F")
 		}
 		cellY := y + (wsRowHeight-wsCellSize)/2

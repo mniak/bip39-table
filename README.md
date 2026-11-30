@@ -25,7 +25,7 @@ Latin-script lists use the PDF core fonts. Japanese, Korean and Chinese use Noto
 
 Flags (`go run . --help`):
 
-- `--large` — bigger cells, fonts and margins (18 list pages). By default the compact layout is used: 5 list pages for most languages, 7 for Japanese.
+- `--large` — bigger cells, fonts and margins (18 list pages). By default the compact layout is used: 5 list pages for most languages, 4 for Chinese and 7 for Japanese.
 - `-o, --output` — output directory, emptied before each build (default `site`).
 - `--font-cache` — where downloaded fonts are kept (default `.cache/fonts`).
 
@@ -39,10 +39,12 @@ python3 -m http.server -d site
 ## Representation rules
 
 - Each line of the list is a number, starting at 0.
-- The number is written in binary with a fixed width: the bits of the largest index (2047 = 11 bits) rounded up to a multiple of 4, that is, 12 bits, grouped in fours.
+- The number is written in binary with a fixed width: the bits of the largest index (2047 = 11 bits), grouped in fours from the right (3 + 4 + 4).
 - A4 portrait, with two or more columns per page; each page header shows the first and last word on that page.
 - The last page is a worksheet, in the language of the list: optional fields (key name, generation date, number of words, production or not, notes) and lines 1 to 24, each with 11 empty bit cells and a line for the word, shaded light blue every other line, to keep a phrase or convert between words and binary by hand.
-- White background, white `0` cells, near-black `1` cells and light grey borders, so printing uses little ink.
+- Every page has a footer with https://bip39.mniak.dev (a link) and the page number ("3 / 6").
+- Every other row has a light blue background, in the table (`0` cells included) and in the worksheet.
+- White background, bits drawn as dots without digits (black for `1`, white for `0`) inside one light grey box per group, with no grid between the bits.
 
 ## Publishing to Vercel
 
