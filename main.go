@@ -26,7 +26,6 @@ const (
 type options struct {
 	outputDir string
 	fontDir   string
-	large     bool
 }
 
 func main() {
@@ -50,16 +49,10 @@ func newRootCmd() *cobra.Command {
 	flags := cmd.Flags()
 	flags.StringVarP(&opts.outputDir, "output", "o", "site", "directory for the PDFs and index.html; it is emptied first")
 	flags.StringVar(&opts.fontDir, "font-cache", ".cache/fonts", "directory where downloaded fonts are kept")
-	flags.BoolVar(&opts.large, "large", false, "use the larger layout (bigger cells and fonts, more pages) instead of the compact one")
 	return cmd
 }
 
 func run(opts options) error {
-	st := compactStyle
-	if opts.large {
-		st = largeStyle
-	}
-
 	if err := os.RemoveAll(opts.outputDir); err != nil {
 		return err
 	}
@@ -92,14 +85,19 @@ func run(opts options) error {
 		}
 
 		content := pdfContent{Words: words, WordFont: font, Worksheet: lang.Worksheet, TextFont: textFont}
-		for _, v := range bitVariants {
-			pdfPath := filepath.Join(opts.outputDir, lang.PDFFile(v))
-			vst := st
-			vst.digits = v.digits
-			if err := generatePDF(content, vst, pdfPath); err != nil {
-				return fmt.Errorf("generating the %s %s PDF: %w", lang.Code, v.Label, err)
+		for _, s := range sizeVariants {
+			if s.exclude != nil && s.exclude(lang) {
+				continue
 			}
-			fmt.Printf("PDF generated: %s (%d rows)\n", pdfPath, len(words))
+			for _, v := range bitVariants {
+				pdfPath := filepath.Join(opts.outputDir, lang.PDFFile(v, s))
+				vst := s.style
+				vst.digits = v.digits
+				if err := generatePDF(content, vst, pdfPath); err != nil {
+					return fmt.Errorf("generating the %s %s %s PDF: %w", lang.Code, s.Label, v.Label, err)
+				}
+				fmt.Printf("PDF generated: %s (%d rows)\n", pdfPath, len(words))
+			}
 		}
 	}
 

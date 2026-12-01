@@ -19,7 +19,7 @@ func TestGeneratePDFCoreFont(t *testing.T) {
 }
 
 func TestGeneratePDFIsA4(t *testing.T) {
-	for name, st := range map[string]pdfStyle{"compact": compactStyle, "large": largeStyle} {
+	for name, st := range map[string]pdfStyle{"small": smallStyle, "compact": compactStyle, "large": largeStyle} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "list.pdf")
 			if err := generatePDF(englishContent("abandon", "ability", "able"), st, path); err != nil {
@@ -38,16 +38,20 @@ func TestGeneratePDFIsA4(t *testing.T) {
 }
 
 func TestGeneratePDFAddsWorksheet(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "list.pdf")
-	if err := generatePDF(englishContent("abandon", "ability", "able"), compactStyle, path); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if pages := regexp.MustCompile(`/Type /Page\b[^s]`).FindAll(data, -1); len(pages) != 2 {
-		t.Errorf("got %d pages, want the list page and the worksheet", len(pages))
+	for name, st := range map[string]pdfStyle{"small": smallStyle, "compact": compactStyle, "large": largeStyle} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "list.pdf")
+			if err := generatePDF(englishContent("abandon", "ability", "able"), st, path); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if pages := regexp.MustCompile(`/Type /Page\b[^s]`).FindAll(data, -1); len(pages) != 2 {
+				t.Errorf("got %d pages, want the list page and the worksheet", len(pages))
+			}
+		})
 	}
 }
 
@@ -69,7 +73,7 @@ func TestWorksheetTranslations(t *testing.T) {
 	}
 	path := filepath.Join(t.TempDir(), "list.pdf")
 	c := pdfContent{Words: []string{"abdikace"}, Worksheet: czech.Worksheet}
-	if err := generatePDF(c, compactStyle, path); err == nil {
+	if err := generatePDF(c, smallStyle, path); err == nil {
 		t.Error("expected an error for the Czech worksheet without a font")
 	}
 }
@@ -79,7 +83,7 @@ func TestLayoutBalancesPages(t *testing.T) {
 	for i := range words {
 		words[i] = "word"
 	}
-	for name, st := range map[string]pdfStyle{"compact": compactStyle, "large": largeStyle} {
+	for name, st := range map[string]pdfStyle{"small": smallStyle, "compact": compactStyle, "large": largeStyle} {
 		t.Run(name, func(t *testing.T) {
 			d, err := newPDFDoc(englishContent(words...), st)
 			if err != nil {
@@ -96,7 +100,7 @@ func TestLayoutBalancesPages(t *testing.T) {
 }
 
 func TestGeneratePDFDigits(t *testing.T) {
-	st := compactStyle
+	st := smallStyle
 	st.digits = true
 	path := filepath.Join(t.TempDir(), "list.pdf")
 	if err := generatePDF(englishContent("abandon", "ability", "able"), st, path); err != nil {

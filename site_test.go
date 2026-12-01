@@ -22,8 +22,13 @@ func TestWriteIndex(t *testing.T) {
 			t.Errorf("missing option for %s", lang.Code)
 		}
 		for _, v := range bitVariants {
-			if !strings.Contains(html, `"`+lang.PDFFile(v)+`"`) {
-				t.Errorf("missing %s", lang.PDFFile(v))
+			for _, s := range sizeVariants {
+				if s.exclude != nil && s.exclude(lang) {
+					continue
+				}
+				if !strings.Contains(html, `"`+lang.PDFFile(v, s)+`"`) {
+					t.Errorf("missing %s", lang.PDFFile(v, s))
+				}
 			}
 		}
 	}
@@ -32,10 +37,18 @@ func TestWriteIndex(t *testing.T) {
 			t.Errorf("missing option for %s", v.Label)
 		}
 	}
-	if !strings.Contains(html, `<iframe name="viewer" title="BIP39 wordlist PDF" src="bip39-en-d.pdf">`) {
-		t.Error("the viewer must show the English PDF with dots by default")
+	for _, s := range sizeVariants {
+		if !strings.Contains(html, `<option value="`+s.Code+`">`) {
+			t.Errorf("missing option for %s", s.Label)
+		}
+	}
+	if !strings.Contains(html, `<iframe name="viewer" title="BIP39 wordlist PDF" src="bip39-en-ds.pdf">`) {
+		t.Error("the viewer must show the English PDF with dots in small size by default")
 	}
 	if !strings.Contains(html, `<button type="submit" disabled>Apply</button>`) {
 		t.Error("missing the Apply button")
+	}
+	if !strings.Contains(html, `form.elements.language.addEventListener`) {
+		t.Error("missing the language change handler")
 	}
 }

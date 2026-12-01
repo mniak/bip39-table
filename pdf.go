@@ -39,6 +39,35 @@ var bitVariants = []bitVariant{
 	{Code: "n", Label: "1 and 0", digits: true},
 }
 
+// sizeVariant is the page size and font scale. Every language that is not
+// excluded gets a PDF of each size variant. Code is a single letter, part
+// of the file name.
+type sizeVariant struct {
+	Code    string
+	Label   string // shown on the site
+	style   pdfStyle
+	exclude func(l language) bool // when true, this language does not get this size
+}
+
+var sizeVariants = []sizeVariant{
+	{
+		Code: "s", Label: "Small",
+		style: smallStyle,
+		exclude: func(l language) bool {
+			// Ideogram languages are too small to read in the smallest size.
+			return l.Font != ""
+		},
+	},
+	{
+		Code: "c", Label: "Compact",
+		style: compactStyle,
+	},
+	{
+		Code: "l", Label: "Large",
+		style: largeStyle,
+	},
+}
+
 // siteURL is printed in the footer of every page.
 const siteURL = "https://bip39.mniak.dev"
 
@@ -76,8 +105,8 @@ var (
 		titleFontSize: 12, metaFontSize: 9, headerFontSize: 8, bitFontSize: 9, wordFontSize: 10,
 	}
 
-	// compactStyle shrinks cells, fonts and margins to use as few pages as possible.
-	compactStyle = pdfStyle{
+	// smallStyle shrinks cells, fonts and margins to use as few pages as possible.
+	smallStyle = pdfStyle{
 		sideMargin: 6, bottomMargin: 8,
 		titleY: 4, titleHeight: 4,
 		columnsY: 8.5, headerHeight: 3,
@@ -85,6 +114,18 @@ var (
 		rowHeight: 2.5, cellWidth: 2.5, groupGap: 0.8,
 		wordGap: 1, columnGap: 4,
 		titleFontSize: 9, metaFontSize: 7, headerFontSize: 6, bitFontSize: 6, wordFontSize: 7,
+	}
+
+	// compactStyle is larger than small but still compact; it works well with
+	// ideogram languages that cannot use the small size.
+	compactStyle = pdfStyle{
+		sideMargin: 7, bottomMargin: 9,
+		titleY: 5, titleHeight: 5,
+		columnsY: 10, headerHeight: 3.5,
+		ruleY: 14, contentTop: 14.5,
+		rowHeight: 3.5, cellWidth: 3.5, groupGap: 1.0,
+		wordGap: 1.5, columnGap: 5,
+		titleFontSize: 10, metaFontSize: 8, headerFontSize: 7, bitFontSize: 7, wordFontSize: 8,
 	}
 )
 

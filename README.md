@@ -23,9 +23,13 @@ Latin-script lists use the PDF core fonts. Japanese, Korean and Chinese use Noto
 - `pdf.go` — everything about the PDFs: fonts, layout, the list pages and the worksheet.
 - `site.go` — writes `index.html`.
 
+The site offers three sizes:
+- **Small** — compact cells and fonts (5 list pages for most languages, 4 for Chinese, 7 for Japanese). Not available for Chinese, Japanese or Korean because ideograms become too small.
+- **Compact** — larger than small, still compact (9 list pages for most, 14 for Japanese). Works well with every language.
+- **Large** — bigger cells, fonts and margins (18 list pages). Every language gets it.
+
 Flags (`go run . --help`):
 
-- `--large` — bigger cells, fonts and margins (18 list pages). By default the compact layout is used: 5 list pages for most languages, 4 for Chinese and 7 for Japanese.
 - `-o, --output` — output directory, emptied before each build (default `site`).
 - `--font-cache` — where downloaded fonts are kept (default `.cache/fonts`).
 
