@@ -150,10 +150,11 @@ var (
 // layout holds the measurements computed from the word list.
 type layout struct {
 	bits       int     // binary digits per number (already padded)
-	wordWidth  float64 // width of the longest word
+	wordWidth  float64 // width of the word cell: the longest word plus its share of the free width
 	entryWidth float64 // width of one entry (binary + word)
-	columns    int     // word columns per page
-	rows       int     // rows per column
+	columnGap  float64
+	columns    int // word columns per page
+	rows       int // rows per column
 }
 
 // pdfDoc draws the word list into a PDF document.
@@ -264,6 +265,14 @@ func (d *pdfDoc) computeLayout(words []string) layout {
 	lay.columns = int((usableWidth + d.st.columnGap) / (lay.entryWidth + d.st.columnGap))
 	lay.rows = int(usableHeight / d.st.rowHeight)
 
+	lay.columnGap = d.st.columnGap
+	if lay.columns > 1 {
+		free := usableWidth - float64(lay.columns)*lay.entryWidth - float64(lay.columns-1)*lay.columnGap
+		share := free / float64(2*lay.columns-1)
+		lay.wordWidth += share
+		lay.entryWidth += share
+		lay.columnGap += share
+	}
 	// Spread the words evenly: the same number of pages, but with about the
 	// same number of words on each page and in each column.
 	if lay.columns > 0 && lay.rows > 0 {
@@ -369,7 +378,7 @@ func (d *pdfDoc) writeColumnSeparators() {
 	d.pdf.SetDrawColor(separatorColor[0], separatorColor[1], separatorColor[2])
 	d.pdf.SetLineWidth(0.15)
 	for column := 1; column < d.pageColumns; column++ {
-		x := d.columnX(column) - d.st.columnGap/2
+		x := d.columnX(column) - d.lay.columnGap/2
 		d.pdf.Line(x, d.st.columnsY, x, bottom)
 	}
 }
@@ -481,7 +490,7 @@ func (d *pdfDoc) wordX(x float64) float64 {
 
 // columnX returns the left edge of a column.
 func (d *pdfDoc) columnX(column int) float64 {
-	return d.st.sideMargin + float64(column)*(d.lay.entryWidth+d.st.columnGap)
+	return d.st.sideMargin + float64(column)*(d.lay.entryWidth+d.lay.columnGap)
 }
 
 // binaryWidth is the width of the binary area: cells plus the gaps between groups of 4.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -94,6 +95,28 @@ func TestLayoutBalancesPages(t *testing.T) {
 			last := len(words) - (pages-1)*perPage
 			if perPage-last > d.lay.columns*pages {
 				t.Errorf("unbalanced pages: %d words per page, %d on the last", perPage, last)
+			}
+		})
+	}
+}
+
+func TestLayoutFillsPageWidth(t *testing.T) {
+	words := make([]string, wordCount)
+	for i := range words {
+		words[i] = "word"
+	}
+	for name, st := range map[string]pdfStyle{"small": smallStyle, "compact": compactStyle, "large": largeStyle} {
+		t.Run(name, func(t *testing.T) {
+			d, err := newPDFDoc(englishContent(words...), st)
+			if err != nil {
+				t.Fatal(err)
+			}
+			right := d.columnX(d.lay.columns-1) + d.lay.entryWidth
+			if want := d.pageWidth - st.sideMargin; math.Abs(right-want) > 0.001 {
+				t.Errorf("the last column ends at %.3f mm, want the right margin at %.3f mm", right, want)
+			}
+			if d.lay.columnGap < st.columnGap {
+				t.Errorf("the gap between columns shrank to %.3f mm, below the %.3f mm minimum", d.lay.columnGap, st.columnGap)
 			}
 		})
 	}

@@ -5,7 +5,8 @@ package main
 // TrueType font in the Google Fonts repository, used when the words cannot be
 // written with the PDF core fonts; it is empty for Latin-script lists.
 // Worksheet holds the worksheet page text in the language of the list.
-// LatinName is the name using only Latin characters, for file names.
+// LatinName is the English name of the language, written with Latin characters
+// only, for file names.
 type language struct {
 	Code      string
 	Name      string
@@ -34,7 +35,7 @@ var languages = []language{
 		},
 	},
 	{
-		Code: "es", Name: "Español", LatinName: "Espanol", File: "spanish",
+		Code: "es", Name: "Español", LatinName: "Spanish", File: "spanish",
 		Worksheet: worksheetText{
 			Title:       "Hoja de anotación mnemónica BIP39",
 			Intro:       "Copie cada palabra y sus bits de la tabla, para guardar la frase o para convertir entre palabras y binario. Todos los campos son opcionales.",
@@ -49,7 +50,7 @@ var languages = []language{
 		},
 	},
 	{
-		Code: "fr", Name: "Français", LatinName: "Francais", File: "french",
+		Code: "fr", Name: "Français", LatinName: "French", File: "french",
 		Worksheet: worksheetText{
 			Title:       "Fiche mnémonique BIP39",
 			Intro:       "Recopiez chaque mot et ses bits depuis la table, pour conserver la phrase ou convertir entre mots et binaire. Tous les champs sont facultatifs.",

@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BIP39 wordlist in binary</title>
+<style>
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; font-family: system-ui, sans-serif; }
+form, noscript nav { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .5rem 1rem; }
+#viewer { flex: 1; overflow: auto; background: #808080; border-top: 1px solid #ccc; }
+#viewer canvas { display: block; margin: 1rem auto; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); }
+#viewer p { margin: 0; padding: 2rem; text-align: center; color: #fff; }
+#viewer a { color: inherit; }
+</style>
+<noscript><style>#viewer { display: none; }</style></noscript>
+</head>
+<body>
+<form id="options" autocomplete="off">
+<label>Language
+<select name="language">
+{{- range .Languages }}
+<option value="{{ .Code }}" lang="{{ .Code }}">{{ .DisplayName }}</option>
+{{- end }}
+</select>
+</label>
+<label>Bits
+<select name="bits">
+{{- range .BitVariants }}
+<option value="{{ .Code }}">{{ .Label }}</option>
+{{- end }}
+</select>
+</label>
+<label>Size
+<select name="size">
+{{- range .SizeVariants }}
+<option value="{{ .Code }}">{{ .Label }}</option>
+{{- end }}
+</select>
+</label>
+<button type="submit" disabled>Apply</button>
+</form>
+<noscript><nav>
+{{- range .NoScriptLinks }}
+<a href="{{ .Href }}" target="_blank" lang="{{ .Lang }}">{{ .Label }}</a>
+{{- end }}
+</nav></noscript>
+<div id="viewer" aria-busy="true"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+if (window.pdfjsLib) {
+	pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+}
+
+const files = {{ .Files }};
+const form = document.getElementById("options");
+const apply = form.querySelector("button");
+const viewer = document.getElementById("viewer");
+const selected = () => files[form.elements.language.value][form.elements.bits.value][form.elements.size.value];
+const maxPixels = 40e6;
+let shown = {{ .Default }};
+let latest = 0;
+let doc = null;
+
+function message(text, url) {
+	const p = document.createElement("p");
+	p.textContent = text;
+	if (url) {
+		const link = document.createElement("a");
+		link.href = url;
+		link.textContent = "Open the PDF";
+		p.append(" ", link);
+	}
+	viewer.textContent = "";
+	viewer.append(p);
+}
+
+async function show(url) {
+	const id = ++latest;
+	viewer.setAttribute("aria-busy", "true");
+	message("Loading\u2026");
+	try {
+		const pdf = await pdfjsLib.getDocument(url).promise;
+		if (id !== latest) {
+			pdf.destroy();
+			return;
+		}
+		if (doc) {
+			doc.destroy();
+		}
+		doc = pdf;
+		viewer.textContent = "";
+		const ratio = Math.min(window.devicePixelRatio || 1, 3);
+		for (let n = 1; n <= pdf.numPages; n++) {
+			const page = await pdf.getPage(n);
+			const size = page.getViewport({ scale: 1 });
+			const fit = Math.min(viewer.clientWidth / size.width, 2);
+			const budget = Math.sqrt(maxPixels / (pdf.numPages * size.width * size.height));
+			const viewport = page.getViewport({ scale: Math.min(fit * ratio, budget) });
+			const canvas = document.createElement("canvas");
+			canvas.width = Math.floor(viewport.width);
+			canvas.height = Math.floor(viewport.height);
+			canvas.style.width = size.width * fit + "px";
+			viewer.append(canvas);
+			await page.render({ canvasContext: canvas.getContext("2d"), viewport: viewport }).promise;
+			if (id !== latest) {
+				return;
+			}
+		}
+	} catch (error) {
+		if (id === latest) {
+			message("The PDF could not be shown.", url);
+		}
+	} finally {
+		if (id === latest) {
+			viewer.setAttribute("aria-busy", "false");
+		}
+	}
+}
+
+function updateSizes() {
+	const lang = form.elements.language.value;
+	const sizeSel = form.elements.size;
+	const current = sizeSel.value;
+	const valid = files[lang]._sizes;
+	sizeSel.innerHTML = "";
+	for (const code of valid) {
+		const opt = document.createElement("option");
+		opt.value = code;
+		opt.textContent = files._sizeLabels[code];
+		sizeSel.appendChild(opt);
+	}
+	sizeSel.value = valid.includes(current) ? current : valid[0];
+}
+
+form.elements.language.addEventListener("change", () => {
+	updateSizes();
+	apply.disabled = selected() === shown;
+});
+form.addEventListener("change", () => { apply.disabled = selected() === shown; });
+form.addEventListener("submit", (event) => {
+	event.preventDefault();
+	shown = selected();
+	show(shown);
+	apply.disabled = true;
+});
+updateSizes();
+show(shown);
+</script>
+</body>
+</html>
