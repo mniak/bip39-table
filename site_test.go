@@ -18,7 +18,7 @@ func TestWriteIndex(t *testing.T) {
 	}
 	html := string(page)
 	for _, lang := range languages {
-		if !strings.Contains(html, `<option value="`+lang.Code+`" lang="`+lang.Code+`">`+lang.Name+`</option>`) {
+		if !strings.Contains(html, `<option value="`+lang.Code+`" lang="`+lang.Code+`">`+lang.DisplayName()+`</option>`) {
 			t.Errorf("missing option for %s", lang.Code)
 		}
 		for _, v := range bitVariants {
@@ -42,7 +42,7 @@ func TestWriteIndex(t *testing.T) {
 			t.Errorf("missing option for %s", s.Label)
 		}
 	}
-	if !strings.Contains(html, `<iframe name="viewer" title="BIP39 wordlist PDF" src="bip39-en-dc.pdf">`) {
+	if !strings.Contains(html, `<iframe name="viewer" title="BIP39 wordlist PDF" src="BIP39%20English%20-%20Dots%20-%20Compact.pdf">`) {
 		t.Error("the viewer must show the English PDF with dots in compact size by default")
 	}
 	if !strings.Contains(html, `<button type="submit" disabled>Apply</button>`) {

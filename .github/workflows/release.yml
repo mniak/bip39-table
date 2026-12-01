@@ -30,7 +30,7 @@ jobs:
       - name: Collect PDFs (no HTML)
         run: |
           mkdir -p release/pdfs
-          cp site/bip39-*.pdf release/pdfs/
+          cp site/*.pdf release/pdfs/
 
       - name: Create ZIP with everything (PDFs + HTML)
         run: |
@@ -55,5 +55,5 @@ jobs:
           name: ${{ steps.tag.outputs.tag }}
           generate_release_notes: true
           files: |
-            release/pdfs/bip39-*.pdf
+            release/pdfs/"BIP39 "*.pdf
             bip39-table-all.zip

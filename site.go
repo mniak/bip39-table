@@ -25,7 +25,7 @@ iframe { flex: 1; width: 100%; border: 0; border-top: 1px solid #ccc; }
 <label>Language
 <select name="language">
 {{- range .Languages }}
-<option value="{{ .Code }}" lang="{{ .Code }}">{{ .Name }}</option>
+<option value="{{ .Code }}" lang="{{ .Code }}">{{ .DisplayName }}</option>
 {{- end }}
 </select>
 </label>
