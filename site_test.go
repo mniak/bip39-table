@@ -42,8 +42,8 @@ func TestWriteIndex(t *testing.T) {
 			t.Errorf("missing option for %s", s.Label)
 		}
 	}
-	if !strings.Contains(html, `<iframe name="viewer" title="BIP39 wordlist PDF" src="bip39-en-ds.pdf">`) {
-		t.Error("the viewer must show the English PDF with dots in small size by default")
+	if !strings.Contains(html, `<iframe name="viewer" title="BIP39 wordlist PDF" src="bip39-en-dc.pdf">`) {
+		t.Error("the viewer must show the English PDF with dots in compact size by default")
 	}
 	if !strings.Contains(html, `<button type="submit" disabled>Apply</button>`) {
 		t.Error("missing the Apply button")

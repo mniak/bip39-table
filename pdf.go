@@ -51,16 +51,16 @@ type sizeVariant struct {
 
 var sizeVariants = []sizeVariant{
 	{
+		Code: "c", Label: "Compact",
+		style: compactStyle,
+	},
+	{
 		Code: "s", Label: "Small",
 		style: smallStyle,
 		exclude: func(l language) bool {
 			// Ideogram languages are too small to read in the smallest size.
 			return l.Font != ""
 		},
-	},
-	{
-		Code: "c", Label: "Compact",
-		style: compactStyle,
 	},
 	{
 		Code: "l", Label: "Large",
