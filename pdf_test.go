@@ -73,3 +73,33 @@ func TestWorksheetTranslations(t *testing.T) {
 		t.Error("expected an error for the Czech worksheet without a font")
 	}
 }
+
+func TestLayoutBalancesPages(t *testing.T) {
+	words := make([]string, wordCount)
+	for i := range words {
+		words[i] = "word"
+	}
+	for name, st := range map[string]pdfStyle{"compact": compactStyle, "large": largeStyle} {
+		t.Run(name, func(t *testing.T) {
+			d, err := newPDFDoc(englishContent(words...), st)
+			if err != nil {
+				t.Fatal(err)
+			}
+			perPage := d.lay.columns * d.lay.rows
+			pages := ceilDiv(len(words), perPage)
+			last := len(words) - (pages-1)*perPage
+			if perPage-last > d.lay.columns*pages {
+				t.Errorf("unbalanced pages: %d words per page, %d on the last", perPage, last)
+			}
+		})
+	}
+}
+
+func TestGeneratePDFDigits(t *testing.T) {
+	st := compactStyle
+	st.digits = true
+	path := filepath.Join(t.TempDir(), "list.pdf")
+	if err := generatePDF(englishContent("abandon", "ability", "able"), st, path); err != nil {
+		t.Fatal(err)
+	}
+}

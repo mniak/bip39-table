@@ -91,12 +91,16 @@ func run(opts options) error {
 			return fmt.Errorf("worksheet font for %s: %w", lang.Code, err)
 		}
 
-		pdfPath := filepath.Join(opts.outputDir, lang.PDFFile())
 		content := pdfContent{Words: words, WordFont: font, Worksheet: lang.Worksheet, TextFont: textFont}
-		if err := generatePDF(content, st, pdfPath); err != nil {
-			return fmt.Errorf("generating the %s PDF: %w", lang.Code, err)
+		for _, v := range bitVariants {
+			pdfPath := filepath.Join(opts.outputDir, lang.PDFFile(v))
+			vst := st
+			vst.digits = v.digits
+			if err := generatePDF(content, vst, pdfPath); err != nil {
+				return fmt.Errorf("generating the %s %s PDF: %w", lang.Code, v.Label, err)
+			}
+			fmt.Printf("PDF generated: %s (%d rows)\n", pdfPath, len(words))
 		}
-		fmt.Printf("PDF generated: %s (%d rows)\n", pdfPath, len(words))
 	}
 
 	indexPath := filepath.Join(opts.outputDir, "index.html")

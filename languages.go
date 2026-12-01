@@ -168,6 +168,8 @@ var languages = []language{
 	},
 }
 
-func (l language) PDFFile() string {
-	return "bip39_" + l.File + ".pdf"
+// PDFFile is kept short, since more options will add to it: the language code
+// followed by one letter per option, as in bip39-en-d.pdf.
+func (l language) PDFFile(v bitVariant) string {
+	return "bip39-" + l.Code + "-" + v.Code + ".pdf"
 }

@@ -1,6 +1,6 @@
 # BIP39 in binary — PDFs and a minimal site
 
-Generates one PDF for each of the ten official [BIP-0039 wordlists](https://github.com/bitcoin/bips/tree/master/bip-0039), with every index in binary, and a single page that shows them.
+Generates PDFs of the ten official [BIP-0039 wordlists](https://github.com/bitcoin/bips/tree/master/bip-0039), with every index in binary, in two variants each (bits as dots or as `1` and `0`), and a single page that shows them.
 
 ## Requirements
 
@@ -11,8 +11,8 @@ Generates one PDF for each of the ten official [BIP-0039 wordlists](https://gith
 `go run .`:
 
 1. Downloads the ten official wordlists and checks each contains 2048 words.
-2. Generates `site/bip39_<list>.pdf` for each list (for example `site/bip39_english.pdf`, `site/bip39_japanese.pdf`).
-3. Writes `site/index.html`: a row of language links and a frame that shows the selected PDF. The page has no scripts and makes no external requests.
+2. Generates `site/bip39-<language>-<options>.pdf` for each list and variant: the language code, then one letter per option. Today the only option is the bits, `d` for dots and `n` for `1` and `0` (for example `site/bip39-en-d.pdf`, `site/bip39-ja-n.pdf`).
+3. Writes `site/index.html`: a language and a bits selector, an Apply button and a frame that shows the PDF. English with dots is shown first; changing the options only enables Apply, so a PDF is downloaded only when the reader applies them. A small inline script does this; without scripts the page shows a link to every PDF. The page makes no external requests.
 
 Latin-script lists use the PDF core fonts. Japanese, Korean and Chinese use Noto Sans fonts downloaded from the Google Fonts repository (pinned to a commit) and cached in `.cache/fonts/`. The worksheet text uses the same fonts; Czech, whose letters are outside the core fonts, uses Noto Sans for it.
 
@@ -43,8 +43,9 @@ python3 -m http.server -d site
 - A4 portrait, with two or more columns per page; each page header shows the first and last word on that page.
 - The last page is a worksheet, in the language of the list: optional fields (key name, generation date, number of words, production or not, notes) and lines 1 to 24, each with 11 empty bit cells and a line for the word, shaded light blue every other line, to keep a phrase or convert between words and binary by hand.
 - Every page has a footer with https://bip39.mniak.dev (a link) and the page number ("3 / 6").
+- The words are spread evenly over the pages and columns, so every page holds about the same number of words.
 - Every other row has a light blue background, in the table (`0` cells included) and in the worksheet.
-- White background, bits drawn as dots without digits (black for `1`, white for `0`) inside one light grey box per group, with no grid between the bits.
+- White background, bits drawn as dots without digits (black for `1`, white for `0`), or as digits in the `n` variant (white `1` on a black cell, black `0` on the row background), inside one light grey box per group, with no grid between the bits.
 
 ## Publishing to Vercel
 

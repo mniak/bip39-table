@@ -25,6 +25,20 @@ import (
 // fonts for non-Latin lists are downloaded from.
 const fontBaseURL = "https://raw.githubusercontent.com/google/fonts/5026800714d07231937d92eb4cceabf06e05d74e/"
 
+// bitVariant is one way of drawing the bits. Every language gets a PDF of each
+// variant, and the site lets the reader choose. Code is a single letter, one
+// of the option letters at the end of the file name.
+type bitVariant struct {
+	Code   string
+	Label  string // shown on the site
+	digits bool   // draw bits as 1 and 0 instead of dots
+}
+
+var bitVariants = []bitVariant{
+	{Code: "d", Label: "Dots"},
+	{Code: "n", Label: "1 and 0", digits: true},
+}
+
 // siteURL is printed in the footer of every page.
 const siteURL = "https://bip39.mniak.dev"
 
@@ -33,6 +47,8 @@ const footerOffset = 3.0
 
 // pdfStyle holds the page geometry (millimetres, A4 portrait) and font sizes.
 type pdfStyle struct {
+	digits bool // draw bits as 1 and 0 instead of dots
+
 	// bottomMargin leaves room for the footer below the list.
 	sideMargin, bottomMargin float64
 
@@ -46,7 +62,7 @@ type pdfStyle struct {
 	wordGap                        float64 // space between the binary and the word
 	columnGap                      float64 // space between word columns
 
-	titleFontSize, metaFontSize, headerFontSize, wordFontSize float64
+	titleFontSize, metaFontSize, headerFontSize, bitFontSize, wordFontSize float64
 }
 
 var (
@@ -57,7 +73,7 @@ var (
 		ruleY: 18, contentTop: 19,
 		rowHeight: 4.5, cellWidth: 4.5, groupGap: 1.5,
 		wordGap: 2.5, columnGap: 8,
-		titleFontSize: 12, metaFontSize: 9, headerFontSize: 8, wordFontSize: 10,
+		titleFontSize: 12, metaFontSize: 9, headerFontSize: 8, bitFontSize: 9, wordFontSize: 10,
 	}
 
 	// compactStyle shrinks cells, fonts and margins to use as few pages as possible.
@@ -68,12 +84,13 @@ var (
 		ruleY: 12, contentTop: 12.5,
 		rowHeight: 2.5, cellWidth: 2.5, groupGap: 0.8,
 		wordGap: 1, columnGap: 4,
-		titleFontSize: 9, metaFontSize: 7, headerFontSize: 6, wordFontSize: 7,
+		titleFontSize: 9, metaFontSize: 7, headerFontSize: 6, bitFontSize: 6, wordFontSize: 7,
 	}
 )
 
 var (
-	// dotColor draws the bit dots: filled for 1, outlined for 0.
+	// dotColor draws the bits: the dots (filled for 1, outlined for 0) and,
+	// with digits, the black cells of the 1s and the text of the 0s.
 	dotColor = [3]int{25, 25, 25}
 
 	// cellBorder keeps the grid visible on white paper without filling the
@@ -194,6 +211,10 @@ func (d *pdfDoc) computeLayout(words []string) layout {
 	for _, word := range words {
 		lay.wordWidth = max(lay.wordWidth, pdf.GetStringWidth(d.word(word)))
 	}
+	// Cells pad their text; words are drawn one margin to the left (see
+	// wordX) and the width keeps one margin on the right, so the longest word
+	// stays inside the row shading.
+	lay.wordWidth += pdf.GetCellMargin()
 	lay.entryWidth = d.binaryWidth(lay.bits) + d.st.wordGap + lay.wordWidth
 
 	pageWidth, pageHeight := pdf.GetPageSize()
@@ -201,6 +222,13 @@ func (d *pdfDoc) computeLayout(words []string) layout {
 	usableHeight := pageHeight - d.st.contentTop - d.st.bottomMargin
 	lay.columns = int((usableWidth + d.st.columnGap) / (lay.entryWidth + d.st.columnGap))
 	lay.rows = int(usableHeight / d.st.rowHeight)
+
+	// Spread the words evenly: the same number of pages, but with about the
+	// same number of words on each page and in each column.
+	if lay.columns > 0 && lay.rows > 0 {
+		pages := ceilDiv(len(words), lay.columns*lay.rows)
+		lay.rows = ceilDiv(ceilDiv(len(words), pages), lay.columns)
+	}
 
 	return lay
 }
@@ -220,7 +248,7 @@ func (d *pdfDoc) writePages(words []string) {
 // startPage adds a page and records the words shown in its header.
 func (d *pdfDoc) startPage(start, end int, first, last string) {
 	d.pageStart = start
-	d.pageColumns = (end - start + d.lay.rows - 1) / d.lay.rows
+	d.pageColumns = ceilDiv(end-start, d.lay.rows)
 	d.first, d.last = first, last
 	d.pdf.AddPage()
 }
@@ -312,7 +340,7 @@ func (d *pdfDoc) writeColumnLabels() {
 		x := d.columnX(column)
 		d.pdf.SetXY(x, d.st.columnsY)
 		d.pdf.CellFormat(d.binaryWidth(d.lay.bits), d.st.headerHeight, d.tr("Binary"), "", 0, "L", false, 0, "")
-		d.pdf.SetXY(x+d.binaryWidth(d.lay.bits)+d.st.wordGap, d.st.columnsY)
+		d.pdf.SetXY(d.wordX(x), d.st.columnsY)
 		d.pdf.CellFormat(d.lay.wordWidth, d.st.headerHeight, d.tr("Word"), "", 0, "L", false, 0, "")
 	}
 }
@@ -354,8 +382,13 @@ func (d *pdfDoc) bitX(x float64, i int) float64 {
 	return x + float64(i)*d.st.cellWidth + float64(gaps)*d.st.groupGap
 }
 
-// writeBit draws a single binary digit as a dot: black for 1, white for 0.
+// writeBit draws a single binary digit: as a dot, black for 1 and white for
+// 0, or as the digit itself.
 func (d *pdfDoc) writeBit(x, y float64, digit rune) {
+	if d.st.digits {
+		d.writeDigit(x, y, digit)
+		return
+	}
 	fill := [3]int{255, 255, 255}
 	if digit == '1' {
 		fill = dotColor
@@ -367,11 +400,26 @@ func (d *pdfDoc) writeBit(x, y float64, digit rune) {
 	d.pdf.Circle(x+d.st.cellWidth/2, y+d.st.rowHeight/2, radius, "FD")
 }
 
+// writeDigit writes a bit as 1 or 0, as in the original table: a 1 is white
+// on a black cell and a 0 is black on the row background.
+func (d *pdfDoc) writeDigit(x, y float64, digit rune) {
+	d.pdf.SetFont("Courier", "B", d.st.bitFontSize)
+	if digit == '1' {
+		d.pdf.SetFillColor(dotColor[0], dotColor[1], dotColor[2])
+		d.pdf.Rect(x, y, d.st.cellWidth, d.st.rowHeight, "F")
+		d.pdf.SetTextColor(255, 255, 255)
+	} else {
+		d.pdf.SetTextColor(dotColor[0], dotColor[1], dotColor[2])
+	}
+	d.pdf.SetXY(x, y)
+	d.pdf.CellFormat(d.st.cellWidth, d.st.rowHeight, string(digit), "", 0, "C", false, 0, "")
+}
+
 // writeWord draws the word to the right of the binary.
 func (d *pdfDoc) writeWord(x, y float64, word string) {
 	d.pdf.SetFont(d.wordFont, "", d.st.wordFontSize)
 	d.pdf.SetTextColor(0, 0, 0)
-	d.pdf.SetXY(x+d.binaryWidth(d.lay.bits)+d.st.wordGap, y)
+	d.pdf.SetXY(d.wordX(x), y)
 	d.pdf.CellFormat(d.lay.wordWidth, d.st.rowHeight, d.word(word), "", 0, "L", false, 0, "")
 }
 
@@ -382,6 +430,12 @@ func (d *pdfDoc) word(text string) string {
 		return d.tr(text)
 	}
 	return text
+}
+
+// wordX is where the word cell of a column at x starts: one cell margin before
+// the word itself, so the text begins wordGap after the bits.
+func (d *pdfDoc) wordX(x float64) float64 {
+	return x + d.binaryWidth(d.lay.bits) + d.st.wordGap - d.pdf.GetCellMargin()
 }
 
 // columnX returns the left edge of a column.
@@ -435,6 +489,10 @@ func fitsCoreFonts(texts ...string) bool {
 		}
 	}
 	return true
+}
+
+func ceilDiv(a, b int) int {
+	return (a + b - 1) / b
 }
 
 // bitWidth returns how many bits every row uses: the bits of the largest index

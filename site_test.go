@@ -18,15 +18,24 @@ func TestWriteIndex(t *testing.T) {
 	}
 	html := string(page)
 	for _, lang := range languages {
-		link := `<a href="` + lang.PDFFile() + `" target="viewer"`
-		if !strings.Contains(html, link) || !strings.Contains(html, ">"+lang.Name+"</a>") {
-			t.Errorf("missing link for %s", lang.Code)
+		if !strings.Contains(html, `<option value="`+lang.Code+`" lang="`+lang.Code+`">`+lang.Name+`</option>`) {
+			t.Errorf("missing option for %s", lang.Code)
+		}
+		for _, v := range bitVariants {
+			if !strings.Contains(html, `"`+lang.PDFFile(v)+`"`) {
+				t.Errorf("missing %s", lang.PDFFile(v))
+			}
 		}
 	}
-	if !strings.Contains(html, `<iframe name="viewer" title="BIP39 wordlist PDF" src="bip39_english.pdf">`) {
-		t.Error("missing PDF viewer")
+	for _, v := range bitVariants {
+		if !strings.Contains(html, `<option value="`+v.Code+`">`) {
+			t.Errorf("missing option for %s", v.Label)
+		}
 	}
-	if strings.Contains(html, "<script") {
-		t.Error("the page must not use scripts")
+	if !strings.Contains(html, `<iframe name="viewer" title="BIP39 wordlist PDF" src="bip39-en-d.pdf">`) {
+		t.Error("the viewer must show the English PDF with dots by default")
+	}
+	if !strings.Contains(html, `<button type="submit" disabled>Apply</button>`) {
+		t.Error("missing the Apply button")
 	}
 }
